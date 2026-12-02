@@ -24,9 +24,15 @@ import {AlerteService} from './services/alerte.service';
 const isProd = process.env.NODE_ENV === 'production';
 
 // Origines autorisées en production
+// Complétées par CORS_ORIGINS (liste séparée par des virgules) pour ajouter
+// une nouvelle URL d'hébergement (Render, VPS...) sans toucher au code.
 const ALLOWED_ORIGINS = [
   'https://immo-api-production-dba2.up.railway.app',
   'https://maxim-flutter.vercel.app',
+  ...(process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map(o => o.trim().replace(/\/$/, ''))
+    .filter(Boolean),
 ];
 
 // En dev, autoriser tous les localhost (Flutter web, Chrome, etc.)
@@ -40,6 +46,10 @@ export class ImmoApiApplication extends BootMixin(
       ...options,
       rest: {
         ...options.rest,
+        // Derrière un reverse proxy (Render, Railway, nginx), sans ceci req.ip
+        // est l'IP du proxy : le rate limiting regrouperait alors tous les
+        // utilisateurs sous une seule IP. 1 = faire confiance au 1er proxy.
+        expressSettings: {'trust proxy': 1},
         cors: {
           // En prod : origines strictes ; en dev : tout accepter
           origin: (origin: string | undefined, callback: Function) => {

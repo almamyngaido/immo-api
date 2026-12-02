@@ -1,0 +1,67 @@
+# Blueprint Render — backend Diwane (immo-api)
+# Les valeurs "sync: false" sont des secrets : Render les demande à la
+# création du Blueprint, elles ne sont jamais écrites dans ce fichier.
+services:
+  - type: web
+    name: diwane-api
+    runtime: node
+    plan: free
+    region: frankfurt          # le plus proche du Sénégal parmi les régions Render
+    branch: Diwan
+    # --include=dev : lb-tsc (build) et source-map-support (start) sont en
+    # devDependencies, et npm les ignore quand NODE_ENV=production.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /ping
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRY
+        value: 7d
+      - key: MONGO_URL
+        sync: false
+      - key: MONGODB_DATABASE
+        value: immo-db
+      - key: APP_URL
+        sync: false            # ex: https://diwane-api.onrender.com
+      - key: WEB_APP_URL
+        value: https://maxim-flutter.vercel.app
+      - key: CORS_ORIGINS
+        sync: false            # ex: https://diwane-api.onrender.com
+      - key: FLUTTER_DEEP_LINK
+        value: diwane://payment
+      - key: STORAGE_DRIVER
+        value: firebase        # disque Render éphémère : jamais "local" ici
+      - key: FIREBASE_STORAGE_BUCKET
+        value: diwane-96b46.firebasestorage.app
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        value: Diwane
+      - key: ONESIGNAL_APP_ID
+        sync: false
+      - key: ONESIGNAL_REST_API_KEY
+        sync: false
+      - key: WAVE_API_KEY
+        sync: false
+      - key: WAVE_WEBHOOK_SECRET
+        sync: false
+      - key: WAVE_API_URL
+        value: https://api.wave.com/v1
+      - key: ALLOW_DEV_PAYMENTS
+        value: "false"
