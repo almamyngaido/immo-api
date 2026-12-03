@@ -31,7 +31,7 @@
     "migrate:sn": "npx ts-node src/migrations/migrate-to-sn.ts",
     "preopenapi-spec": "npm run build",
     "openapi-spec": "node ./dist/openapi-spec",
-    "start": "node -r source-map-support/register .",
+    "start": "node --disable-warning=DEP0170 -r source-map-support/register .",
     "start:dev": "npm run rebuild && npm start",
     "start:migrate": "node ./dist/migrate && node -r source-map-support/register .",
     "clean": "lb-clean dist *.tsbuildinfo .eslintcache",
