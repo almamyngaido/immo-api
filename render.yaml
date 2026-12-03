@@ -33,8 +33,6 @@ services:
         value: https://maxim-flutter.vercel.app
       - key: CORS_ORIGINS
         sync: false            # ex: https://diwane-api.onrender.com
-      - key: FLUTTER_DEEP_LINK
-        value: diwane://payment
       - key: STORAGE_DRIVER
         value: firebase        # disque Render éphémère : jamais "local" ici
       - key: FIREBASE_STORAGE_BUCKET
@@ -63,5 +61,14 @@ services:
         sync: false
       - key: WAVE_API_URL
         value: https://api.wave.com/v1
-      - key: ALLOW_DEV_PAYMENTS
-        value: "false"
+      - key: CHECKOUT_SECRET
+        generateValue: true
+      - key: PAYMENT_PAGE_URL
+        sync: false            # ex: https://diwane-paiement.onrender.com (site Angular)
+      # Tarifs de test (FCFA) — à remplacer par les vrais tarifs avant lancement
+      - key: PRIX_PREMIUM_FCFA
+        value: "20"
+      - key: PRIX_PRO_FCFA
+        value: "30"
+      - key: MIN_APP_VERSION_ANDROID
+        value: "1.0.0"

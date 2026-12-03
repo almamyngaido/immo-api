@@ -12,6 +12,11 @@ import {
 export const TEST_MONGO_URL =
   process.env.TEST_MONGO_URL ?? 'mongodb://127.0.0.1:27017/immo-test';
 
+// Aucun email réel pendant les tests : une clé vide (définie avant que dotenv
+// ne charge .env, qui n'écrase pas une variable existante) fait passer les
+// services d'email en mode simulé (simple log).
+process.env.BREVO_API_KEY = '';
+
 export async function setupApplication(): Promise<AppWithClient> {
   const restConfig = givenHttpServerConfig({
     // Customize the server configuration here.

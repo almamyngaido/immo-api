@@ -8,6 +8,7 @@
  *   BREVO_SENDER_NAME=Diwane                    (optionnel)
  */
 import * as brevo from '@getbrevo/brevo';
+import {escapeHtml} from '../utils/html.utils';
 
 const APP_URL  = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 const APP_NAME = 'Diwane';
@@ -145,44 +146,39 @@ class DiwaneEmailService {
     await this.send(email, `Vous avez rejoint l'agence ${nomAgence} sur ${APP_NAME}`, html, text);
   }
 
-  // ── Abonnement iOS (email + SMS) ──────────────────────────────────────────
+  // ── Lien de paiement web (abonnement / boost) ─────────────────────────────
+  // Envoyé hors de l'app (jamais d'appel à l'achat dans l'app mobile).
+  // contexte : bienvenue = à l'inscription courtier (avec consentement) ;
+  //            renvoi    = demandé depuis la page « Recevoir un nouveau lien ».
 
-  async envoyerAbonnementIOS(
+  async envoyerLienPaiement(
     email: string,
     prenom: string,
-    plan: 'premium' | 'pro',
-    lienPaiement: string,
+    lien: string,
+    contexte: 'bienvenue' | 'renvoi',
+    type: 'abonnement' | 'boost' = 'abonnement',
   ): Promise<void> {
-    const nomPlan = plan.charAt(0).toUpperCase() + plan.slice(1);
-    const prix = plan === 'premium' ? '10 000 FCFA' : '35 000 FCFA';
-    const duree = plan === 'premium'
-      ? 'Annonces illimitées, 15 photos, 5 visites 360°'
-      : 'Tout Premium inclus + Photos illimitées, 7 utilisateurs';
-
+    const objet = type === 'boost' ? 'mettre en avant vos annonces' : 'choisir votre formule courtier';
+    const intro = contexte === 'bienvenue'
+      ? `<h2>Bienvenue sur ${APP_NAME}, ${escapeHtml(prenom)} !</h2>
+      <p>Votre compte courtier est créé. Vous pouvez dès maintenant publier vos premières annonces dans l'application.</p>
+      <p>Pour aller plus loin, vous pouvez ${objet} sur notre site sécurisé :</p>`
+      : `<h2>Bonjour ${escapeHtml(prenom)},</h2>
+      <p>Voici votre nouveau lien pour ${objet} sur notre site sécurisé :</p>`;
     const html = baseTemplate(`
-      <h2>Finalisez votre abonnement ${nomPlan}</h2>
-      <p>Bonjour ${prenom},</p>
-      <p>Vous avez choisi le plan <strong>${nomPlan}</strong> (${prix}/mois) qui vous offre :</p>
-      <ul style="color:#333;line-height:2;margin:16px 0">
-        <li>✓ ${duree}</li>
-        <li>✓ Renouvellement automatique</li>
-        <li>✓ Support prioritaire</li>
-      </ul>
-      <p style="color:#888;font-size:13px;font-weight:700">Cliquez sur le bouton ci-dessous pour finaliser votre paiement :</p>
-      <div style="text-align:center"><a href="${lienPaiement}" class="btn">Confirmer mon paiement</a></div>
+      ${intro}
+      <div style="text-align:center"><a href="${lien}" class="btn">${type === 'boost' ? 'Mettre en avant une annonce' : 'Voir les formules'}</a></div>
       <hr class="divider">
-      <p style="font-size:13px;color:#888">Ce lien est valable 30 minutes. Une fois le paiement confirmé, votre abonnement sera activé immédiatement dans l'application.</p>
-      <p style="font-size:13px;color:#888">Des questions ? Contactez notre support depuis l'application ou répondez à cet email.</p>
+      <p style="font-size:13px;color:#888">Ce lien est personnel, valable 48 heures et utilisable une seule fois. Paiement par Wave. Si le lien a expiré, vous pourrez en demander un nouveau depuis la page qui s'ouvrira.</p>
     `);
+    const text = `Bonjour ${prenom},
 
-    const text = `Bonjour ${prenom},\n\nVous avez choisi le plan ${nomPlan} (${prix}/mois).\n\nPour finaliser votre paiement, copiez ce lien dans votre navigateur :\n${lienPaiement}\n\nCe lien est valable 30 minutes.\n\nUne fois le paiement confirmé, votre abonnement sera activé immédiatement.\n\n— L'équipe ${APP_NAME}`;
+Pour ${objet}, ouvrez ce lien (valable 48 h, usage unique) :
+${lien}
 
-    await this.send(
-      email,
-      `Finalisez votre abonnement ${nomPlan} sur ${APP_NAME}`,
-      html,
-      text,
-    );
+— L'équipe ${APP_NAME}`;
+    const sujet = contexte === 'bienvenue' ? `Bienvenue sur ${APP_NAME}` : `Votre lien ${APP_NAME}`;
+    await this.send(email, sujet, html, text);
   }
 }
 

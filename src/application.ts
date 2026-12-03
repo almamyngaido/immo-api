@@ -29,6 +29,8 @@ const isProd = process.env.NODE_ENV === 'production';
 const ALLOWED_ORIGINS = [
   'https://immo-api-production-dba2.up.railway.app',
   'https://maxim-flutter.vercel.app',
+  // Pages de paiement web (projet Angular séparé)
+  ...(process.env.PAYMENT_PAGE_URL ? [process.env.PAYMENT_PAGE_URL.replace(/\/$/, '')] : []),
   ...(process.env.CORS_ORIGINS ?? '')
     .split(',')
     .map(o => o.trim().replace(/\/$/, ''))

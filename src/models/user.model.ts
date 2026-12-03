@@ -317,6 +317,11 @@ export class User extends Entity {
   @property({type: 'boolean', default: true})
   notifications_actives?: boolean;
 
+  // Consentement à recevoir des informations de Diwane par email (preuve :
+  // valeur + date). Requis avant tout email non transactionnel.
+  @property({type: 'object'})
+  consentement_communications?: {accepte: boolean; date: Date};
+
   // ─── Sécurité & vérification ────────────────────────────────────────────────
   @property({type: 'boolean', default: false})
   email_verifie?: boolean;

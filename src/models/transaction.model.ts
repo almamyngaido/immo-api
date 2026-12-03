@@ -13,6 +13,7 @@ import {Entity, model, property} from '@loopback/repository';
       user_statut: {keys: {user_id: 1, statut: 1}},
       ref_externe: {keys: {reference_externe: 1}, options: {sparse: true}},
       wave_idx: {keys: {wave_checkout_id: 1}, options: {sparse: true}},
+      public_ref_unique: {keys: {public_ref: 1}, options: {unique: true, sparse: true}},
       statut_type: {keys: {statut: 1, type: 1}},
     },
   },
@@ -45,6 +46,28 @@ export class Transaction extends Entity {
 
   @property({type: 'string', jsonSchema: {enum: ['premium', 'pro']}})
   abonnement_plan?: string;
+
+  @property({type: 'string', jsonSchema: {enum: ['mensuel', 'annuel']}})
+  abonnement_periode?: string;
+
+  /** Durée de service achetée (abonnement : 30 ou 365 j ; boost : 3/7/14/30 j). */
+  @property({type: 'number'})
+  duree_jours?: number;
+
+  /**
+   * Référence aléatoire (non devinable) transmise aux pages de paiement web
+   * pour suivre l'état du paiement, à la place de l'id interne.
+   */
+  @property({type: 'string'})
+  public_ref?: string;
+
+  /** jti du lien de paiement (CheckoutToken) qui a créé ce paiement. */
+  @property({type: 'string'})
+  checkout_jti?: string;
+
+  /** Raison d'un échec (montant incohérent, paiement refusé par Wave…). */
+  @property({type: 'string'})
+  motif_echec?: string;
 
   @property({
     type: 'string',

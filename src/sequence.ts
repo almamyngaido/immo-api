@@ -25,6 +25,8 @@ const RATE_LIMITS: Array<{path: string | RegExp; middleware: typeof loginRateLim
   {path: '/demandes-contact', middleware: publicFormRateLimit},
   {path: '/demandes-contact/confirmer-visite', middleware: publicFormRateLimit},
   {path: '/api/agence/rejoindre-nouveau', middleware: publicFormRateLimit},
+  {path: '/checkout/session', middleware: publicFormRateLimit},
+  {path: '/checkout/renvoyer-lien', middleware: emailResendRateLimit},
 ];
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);

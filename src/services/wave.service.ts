@@ -107,31 +107,30 @@ export class WaveService {
   }
 
   // ── Créer une session Checkout Wave ─────────────────────────────────────────
+  // Les URLs de retour (succès / échec) pointent vers les pages de paiement
+  // web : elles n'activent rien, l'activation se fait uniquement par webhook.
   async creerCheckoutSession(params: {
     montant_fcfa: number;
-    description: string;
     reference: string;
-    transaction_id: string;
+    success_url: string;
+    error_url: string;
     telephone_client?: string;
   }): Promise<{checkout_url: string; wave_session_id: string}> {
-    const appUrl = process.env.APP_URL ?? 'http://localhost:3000';
-    const tx = encodeURIComponent(params.transaction_id);
-
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const body: any = {
       amount: params.montant_fcfa.toString(),
       currency: 'XOF',
-      error_url: `${appUrl}/api/payments/wave/cancel?ref=${params.reference}&tx=${tx}`,
-      success_url: `${appUrl}/api/payments/wave/success?ref=${params.reference}&tx=${tx}`,
+      error_url: params.error_url,
+      success_url: params.success_url,
       client_reference: params.reference,
     };
 
-    // Restreint le paiement au numéro Wave du courtier (son propre abonnement/boost).
+    // Restreint le paiement au numéro Wave du titulaire du compte.
     if (params.telephone_client) {
       body.restrict_payer_mobile = params.telephone_client;
     }
 
     const response = await this._post('checkout/sessions', body);
-
     return {
       checkout_url: response.wave_launch_url,
       wave_session_id: response.id,
@@ -139,53 +138,41 @@ export class WaveService {
   }
 
   // ── Valider la signature d'un webhook Wave ───────────────────────────────────
-  // Header "Wave-Signature: t={timestamp},v1={hmac_hex}" — hmac = HMAC-SHA256(webhookSecret, timestamp + rawBody)
-  // https://docs.wave.com/webhook#webhooks
-  validerSignatureWebhook(rawPayload: string, signatureHeader: string): boolean {
+  // En-tête "Wave-Signature: t={timestamp},v1={hmac_hex}[,v1=…]"
+  // hmac = HMAC-SHA256(webhookSecret, timestamp + rawBody) — https://docs.wave.com/webhook
+  // Refusé si : secret non configuré, en-tête absent/mal formé, horodatage
+  // hors tolérance (anti-rejeu), ou aucune signature v1 ne correspond.
+  validerSignatureWebhook(rawPayload: string, signatureHeader: string, toleranceSec = 300): boolean {
     if (!this.webhookSecret) {
-      console.warn('[Wave Webhook] WAVE_WEBHOOK_SECRET non configuré côté serveur.');
+      console.error('[Wave Webhook] WAVE_WEBHOOK_SECRET non configuré : webhook refusé.');
       return false;
     }
-    if (!signatureHeader) {
-      console.warn('[Wave Webhook] aucun en-tête Wave-Signature reçu.');
+    if (!signatureHeader) return false;
+
+    let timestamp = '';
+    const signatures: string[] = [];
+    for (const part of signatureHeader.split(',')) {
+      const i = part.indexOf('=');
+      if (i < 0) continue;
+      const key = part.slice(0, i).trim();
+      const value = part.slice(i + 1).trim();
+      if (key === 't') timestamp = value;
+      else if (key === 'v1' && value) signatures.push(value);
+    }
+    const ts = Number(timestamp);
+    if (!Number.isFinite(ts) || signatures.length === 0) return false;
+    if (Math.abs(Date.now() / 1000 - ts) > toleranceSec) {
+      console.warn('[Wave Webhook] horodatage hors tolérance — rejeu probable, refusé.');
       return false;
     }
-    try {
-      const parts: Record<string, string> = {};
-      for (const kv of signatureHeader.split(',')) {
-        const [key, value] = kv.split('=').map(s => s.trim());
-        if (key) parts[key] = value ?? '';
-      }
-      const timestamp = parts['t'];
-      const v1 = parts['v1'];
-      if (!timestamp || !v1) {
-        console.warn('[Wave Webhook] en-tête de signature mal formé:', JSON.stringify(signatureHeader));
-        return false;
-      }
 
-      const expected = crypto
-        .createHmac('sha256', this.webhookSecret)
-        .update(`${timestamp}${rawPayload}`)
-        .digest('hex');
-
-      const valid = v1.length === expected.length &&
-        crypto.timingSafeEqual(Buffer.from(v1), Buffer.from(expected));
-
-      // TODO(test-wave): retirer ce log une fois la vérification confirmée fonctionnelle.
-      if (!valid) {
-        console.warn(
-          '[Wave Webhook] signature invalide — reçu:', v1,
-          '| attendu:', expected,
-          '| timestamp:', timestamp,
-          '| body_len:', rawPayload.length,
-          '| body_preview:', rawPayload.slice(0, 200),
-        );
-      }
-      return valid;
-    } catch (e) {
-      console.warn('[Wave Webhook] erreur vérification signature:', e);
-      return false;
-    }
+    const expected = Buffer.from(
+      crypto.createHmac('sha256', this.webhookSecret).update(`${timestamp}${rawPayload}`).digest('hex'),
+    );
+    return signatures.some(sig => {
+      const recu = Buffer.from(sig);
+      return recu.length === expected.length && crypto.timingSafeEqual(recu, expected);
+    });
   }
 
   // ── Vérifier le statut d'une session Wave ────────────────────────────────────

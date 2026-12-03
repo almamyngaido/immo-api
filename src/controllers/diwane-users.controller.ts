@@ -25,7 +25,8 @@ import {
 import {diwaneEmail} from '../services/diwane-email.service';
 import {SecurityBindings, securityId, UserProfile} from '@loopback/security';
 import {Bien, getLimitesParPlan, User} from '../models';
-import {BienRepository, RefreshTokenRepository, UserRepository} from '../repositories';
+import {BienRepository, CheckoutTokenRepository, RefreshTokenRepository, UserRepository} from '../repositories';
+import {CheckoutLinkService} from '../services/checkout-link.service';
 import {comparePassword} from '../services/hash.password';
 import {JwtService} from '../services/jwt.service';
 import {sanitiserEmail, sanitiserTexte, sanitiserTelephone} from '../utils/sanitizer';
@@ -64,6 +65,8 @@ const RegisterSchema: SchemaObject = {
     nom_agence:         {type: 'string'},
     ville:              {type: 'string'},
     zones_intervention: {type: 'array', items: {type: 'string'}},
+    // Consentement explicite à recevoir des informations de Diwane par email
+    consentement_communications: {type: 'boolean'},
   },
 };
 
@@ -86,6 +89,8 @@ export class DiwaneUsersController {
     public bienRepository: BienRepository,
     @repository(RefreshTokenRepository)
     public refreshTokenRepo: RefreshTokenRepository,
+    @repository(CheckoutTokenRepository)
+    public checkoutTokenRepo: CheckoutTokenRepository,
     @inject(TokenServiceBindings.TOKEN_SERVICE)
     public jwtService: JwtService,
   ) {}
@@ -142,6 +147,7 @@ export class DiwaneUsersController {
       nom_agence?: string;
       ville?: string;
       zones_intervention?: string[];
+      consentement_communications?: boolean;
     },
   ): Promise<object> {
 
@@ -205,6 +211,11 @@ export class DiwaneUsersController {
         taux_reponse: 0,
       } as any,
       limites: getLimitesParPlan('gratuit') as any,
+      // Preuve du consentement (date + valeur), exigée avant tout email non transactionnel
+      consentement_communications: {
+        accepte: data.consentement_communications === true,
+        date: new Date(),
+      },
       createdAt:  new Date(),
       updatedAt:  new Date(),
     });
@@ -223,6 +234,15 @@ export class DiwaneUsersController {
     diwaneEmail.envoyerVerification(newUser.email, newUser.prenom, tokenVerif).catch(e => {
       console.error('[Auth] Erreur envoi email vérification:', e);
     });
+
+    // Courtier ayant consenti aux communications : email de bienvenue avec un
+    // lien vers les formules (paiement web uniquement — rien dans l'app).
+    if (newUser.role === 'courtier' && data.consentement_communications === true) {
+      new CheckoutLinkService(this.checkoutTokenRepo)
+        .creerLien(newUser.id!, 'abonnement')
+        .then(({url}) => diwaneEmail.envoyerLienPaiement(newUser.email, newUser.prenom, url, 'bienvenue'))
+        .catch(e => console.error('[Auth] Erreur envoi email de bienvenue:', e));
+    }
 
     return {
       user:          safeUser(newUser),

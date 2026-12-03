@@ -9,7 +9,7 @@ export * from './bien.controller';
 export * from './diwane-users.controller';
 export * from './diwane-biens.controller';
 export * from './diwane-plans.controller';
-export * from './payment.controller';
+export * from './checkout.controller';
 export * from './verification.controller';
 export * from './diwane-favoris.controller';
 export * from './agence.controller';

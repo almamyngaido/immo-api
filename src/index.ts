@@ -8,6 +8,16 @@ export async function main(options: ApplicationConfig = {}) {
   await app.boot();
   await app.start();
 
+  // Index MongoDB des collections de paiement (unicité public_ref / jti,
+  // TTL des liens expirés). autoupdate ne fait que créer les index manquants
+  // déclarés dans les modèles, sans toucher aux données.
+  try {
+    const ds = await app.get<{autoupdate: (models: string[]) => Promise<void>}>('datasources.immoApi');
+    await ds.autoupdate(['Transaction', 'CheckoutToken']);
+  } catch (e) {
+    console.error('[Index] Création des index de paiement échouée:', e);
+  }
+
   const url = app.restServer.url;
   console.log(`Server is running at ${url}`);
   console.log(`Try ${url}/ping`);
