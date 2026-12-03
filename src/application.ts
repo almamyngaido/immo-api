@@ -64,7 +64,7 @@ export class ImmoApiApplication extends BootMixin(
               callback(null, true);
             },
           methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-          allowedHeaders: 'Content-Type, Authorization',
+          allowedHeaders: 'Content-Type, Authorization, X-Platform',
           credentials: true,
         },
       },

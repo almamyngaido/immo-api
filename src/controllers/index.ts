@@ -21,6 +21,7 @@ export * from './favori.controller';
 // ─── Utilitaires conservés ────────────────────────────────────────────────────
 export * from './temp-upload.controller';
 export * from './ping.controller';
+export * from './app-config.controller';
 
 // Les anciens controllers France B2B (bien-immos, media, paniers, roles,
 // utilisateurs…) ont été déplacés dans src/legacy/controllers : ils étaient

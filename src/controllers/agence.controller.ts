@@ -25,6 +25,7 @@ import {getLimitesParPlan} from '../models';
 import {InvitationAgenceRepository, UserRepository} from '../repositories';
 import {diwaneEmail} from '../services/diwane-email.service';
 import {escapeHtml, jsLiteral} from '../utils/html.utils';
+import {FONCTIONNALITE_INDISPONIBLE} from '../utils/messages';
 
 function genToken(): string {
   return crypto.randomBytes(32).toString('hex');
@@ -58,7 +59,7 @@ export class AgenceController {
     const userId = currentUser[securityId];
     const owner = await this.userRepo.findById(userId);
     if (owner.role !== 'courtier') throw new HttpErrors.Forbidden('Réservé aux courtiers.');
-    if ((owner as any).abonnement?.plan !== 'pro') throw new HttpErrors.Forbidden('Plan Pro requis.');
+    if ((owner as any).abonnement?.plan !== 'pro') throw new HttpErrors.Forbidden(FONCTIONNALITE_INDISPONIBLE);
 
     return this.userRepo.find({
       where: {agence_id: userId} as any,
@@ -142,7 +143,7 @@ export class AgenceController {
     const owner = await this.userRepo.findById(userId);
 
     if (owner.role !== 'courtier') throw new HttpErrors.Forbidden('Réservé aux courtiers.');
-    if ((owner as any).abonnement?.plan !== 'pro') throw new HttpErrors.Forbidden('Plan Pro requis.');
+    if ((owner as any).abonnement?.plan !== 'pro') throw new HttpErrors.Forbidden(FONCTIONNALITE_INDISPONIBLE);
 
     // Vérifier quota (membres actifs + invitations en attente)
     const maxAgents = owner.limites?.max_utilisateurs_agence ?? 7;
@@ -430,7 +431,7 @@ export class AgenceController {
     const userId = currentUser[securityId];
     const owner = await this.userRepo.findById(userId);
     if (owner.role !== 'courtier') throw new HttpErrors.Forbidden();
-    if ((owner as any).abonnement?.plan !== 'pro') throw new HttpErrors.Forbidden();
+    if ((owner as any).abonnement?.plan !== 'pro') throw new HttpErrors.Forbidden(FONCTIONNALITE_INDISPONIBLE);
 
     const membre = await this.userRepo.findById(membreId).catch(() => {
       throw new HttpErrors.NotFound('Agent introuvable.');

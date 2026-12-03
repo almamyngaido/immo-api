@@ -24,6 +24,7 @@ import {getLimitesParPlan} from '../models/user.model';
 import {AlerteRechercheRepository, BienRepository, DemandeContactRepository, UserRepository} from '../repositories';
 import {AlerteService} from '../services/alerte.service';
 import {buildOrder, diwaneBien, escapeRegex} from '../utils/diwane-bien.utils';
+import {FONCTIONNALITE_INDISPONIBLE} from '../utils/messages';
 
 export class DiwaneBiensController {
   constructor(
@@ -294,7 +295,7 @@ export class DiwaneBiensController {
 
     const planAbonnement = (user as any).abonnement?.plan ?? 'gratuit';
     if (planAbonnement !== 'pro') {
-      throw new HttpErrors.Forbidden('Cette fonctionnalité est réservée au plan Pro.');
+      throw new HttpErrors.Forbidden(FONCTIONNALITE_INDISPONIBLE);
     }
 
     // Déterminer l'ID du propriétaire de l'agence
@@ -693,12 +694,13 @@ export class DiwaneBiensController {
         statut: {inq: ['publie', 'en_attente']} as any,
       });
       if (nbActives.count >= maxAnnonces) {
+        // Message neutre, sans mention de plan ni d'abonnement : il est affiché
+        // tel quel dans l'app mobile, qui ne doit contenir aucun appel à l'achat
+        // (règles Google Play Billing).
         throw new HttpErrors.Forbidden(JSON.stringify({
-          code:             'QUOTA_ATTEINT',
-          message:          `L'agence a atteint sa limite de ${maxAnnonces} annonces.`,
-          upgrade_required: true,
-          plan_actuel:      plan,
-          limite:           maxAnnonces,
+          code:    'QUOTA_ATTEINT',
+          message: `Nombre maximal d'annonces actives atteint (${maxAnnonces}).`,
+          limite:  maxAnnonces,
         }));
       }
     }
@@ -709,9 +711,8 @@ export class DiwaneBiensController {
     if (maxPhotos !== null && nbPhotos > maxPhotos) {
       throw new HttpErrors.Forbidden(JSON.stringify({
         code:    'LIMITE_PHOTOS_ATTEINTE',
-        message: `Le plan ${plan} est limité à ${maxPhotos} photos par annonce.`,
+        message: `Une annonce peut contenir au maximum ${maxPhotos} photos.`,
         limite:  maxPhotos,
-        upgrade_required: plan === 'gratuit',
       }));
     }
 
