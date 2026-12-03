@@ -17,8 +17,8 @@ import {
   requestBody,
   response,
 } from '@loopback/rest';
-import {Role} from '../models';
-import {RoleRepository} from '../repositories';
+import {Role} from '../../models';
+import {RoleRepository} from '../../repositories';
 
 export class RoleController {
   constructor(

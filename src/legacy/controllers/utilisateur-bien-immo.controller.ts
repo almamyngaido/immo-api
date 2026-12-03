@@ -5,7 +5,7 @@ import {
   repository,
   Where,
 } from '@loopback/repository';
-  import {
+import {
   del,
   get,
   getModelSchemaRef,
@@ -16,21 +16,20 @@ import {
   requestBody,
 } from '@loopback/rest';
 import {
-Panier,
-BienPanier,
-BienImmo,
-} from '../models';
-import {PanierRepository} from '../repositories';
+  Utilisateur,
+  BienImmo,
+} from '../../models';
+import {UtilisateurRepository} from '../../repositories';
 
-export class PanierBienImmoController {
+export class UtilisateurBienImmoController {
   constructor(
-    @repository(PanierRepository) protected panierRepository: PanierRepository,
+    @repository(UtilisateurRepository) protected utilisateurRepository: UtilisateurRepository,
   ) { }
 
-  @get('/paniers/{id}/bien-immos', {
+  @get('/utilisateurs/{id}/bien-immos', {
     responses: {
       '200': {
-        description: 'Array of Panier has many BienImmo through BienPanier',
+        description: 'Array of Utilisateur has many BienImmo',
         content: {
           'application/json': {
             schema: {type: 'array', items: getModelSchemaRef(BienImmo)},
@@ -43,37 +42,38 @@ export class PanierBienImmoController {
     @param.path.string('id') id: string,
     @param.query.object('filter') filter?: Filter<BienImmo>,
   ): Promise<BienImmo[]> {
-    return this.panierRepository.bienImmos(id).find(filter);
+    return this.utilisateurRepository.bienImmos(id).find(filter);
   }
 
-  @post('/paniers/{id}/bien-immos', {
+  @post('/utilisateurs/{id}/bien-immos', {
     responses: {
       '200': {
-        description: 'create a BienImmo model instance',
+        description: 'Utilisateur model instance',
         content: {'application/json': {schema: getModelSchemaRef(BienImmo)}},
       },
     },
   })
   async create(
-    @param.path.string('id') id: typeof Panier.prototype.id,
+    @param.path.string('id') id: typeof Utilisateur.prototype.id,
     @requestBody({
       content: {
         'application/json': {
           schema: getModelSchemaRef(BienImmo, {
-            title: 'NewBienImmoInPanier',
+            title: 'NewBienImmoInUtilisateur',
             exclude: ['id'],
+            optional: ['utilisateurId']
           }),
         },
       },
     }) bienImmo: Omit<BienImmo, 'id'>,
   ): Promise<BienImmo> {
-    return this.panierRepository.bienImmos(id).create(bienImmo);
+    return this.utilisateurRepository.bienImmos(id).create(bienImmo);
   }
 
-  @patch('/paniers/{id}/bien-immos', {
+  @patch('/utilisateurs/{id}/bien-immos', {
     responses: {
       '200': {
-        description: 'Panier.BienImmo PATCH success count',
+        description: 'Utilisateur.BienImmo PATCH success count',
         content: {'application/json': {schema: CountSchema}},
       },
     },
@@ -90,13 +90,13 @@ export class PanierBienImmoController {
     bienImmo: Partial<BienImmo>,
     @param.query.object('where', getWhereSchemaFor(BienImmo)) where?: Where<BienImmo>,
   ): Promise<Count> {
-    return this.panierRepository.bienImmos(id).patch(bienImmo, where);
+    return this.utilisateurRepository.bienImmos(id).patch(bienImmo, where);
   }
 
-  @del('/paniers/{id}/bien-immos', {
+  @del('/utilisateurs/{id}/bien-immos', {
     responses: {
       '200': {
-        description: 'Panier.BienImmo DELETE success count',
+        description: 'Utilisateur.BienImmo DELETE success count',
         content: {'application/json': {schema: CountSchema}},
       },
     },
@@ -105,6 +105,6 @@ export class PanierBienImmoController {
     @param.path.string('id') id: string,
     @param.query.object('where', getWhereSchemaFor(BienImmo)) where?: Where<BienImmo>,
   ): Promise<Count> {
-    return this.panierRepository.bienImmos(id).delete(where);
+    return this.utilisateurRepository.bienImmos(id).delete(where);
   }
 }

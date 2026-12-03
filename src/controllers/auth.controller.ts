@@ -1,10 +1,15 @@
 /**
- * AUTH CONTROLLER — Plateforme Immobilière Sénégal
- * Login (email/OTP), Signup (courtier/acheteur), Reset password
- * Remplace : authentification France B2B → Sénégal B2C
+ * AUTH CONTROLLER — routes d'authentification hors préfixe /api encore utilisées
+ * par l'app Diwane : mot de passe oublié / réinitialisation, changement de mot
+ * de passe, lien de vérification email legacy.
+ *
+ * Connexion et inscription se font via DiwaneUsersController
+ * (POST /api/users/login, POST /api/users). Les anciennes routes /login
+ * (dont la connexion par OTP téléphone, brute-forçable : 6 chiffres sans limite
+ * de tentatives), /signup, /verify-email-otp et /send-user-otp ont été retirées
+ * (2026-12) : plus aucun écran de l'app ne les appelait.
  */
 import {authenticate} from '@loopback/authentication';
-import {TokenServiceBindings} from '@loopback/authentication-jwt';
 import {inject} from '@loopback/core';
 import {repository} from '@loopback/repository';
 import {
@@ -18,288 +23,44 @@ import {
   SchemaObject,
 } from '@loopback/rest';
 import {SecurityBindings, securityId, UserProfile} from '@loopback/security';
-import disposableEmailDomains from 'disposable-email-domains';
-import {getLimitesParPlan, User} from '../models';
-import {UserRepository} from '../repositories';
+import {RefreshTokenRepository, UserRepository} from '../repositories';
 import {comparePassword} from '../services/hash.password';
-import {JwtService} from '../services/jwt.service';
 import {EmailService} from '../services/mailer';
 import {appLinkInterstitialHtml, webAppUrl} from '../utils/app-link.utils';
 
-require('dotenv').config();
-
-// ─── Validation téléphone Sénégal ─────────────────────────────────────────────
-const SENEGAL_PHONE_REGEX = /^\+221[37][0-9]{8}$/;
-
-function validateSenegalPhone(phone: string): string {
-  const cleaned = phone.replace(/\s/g, '');
-  if (!SENEGAL_PHONE_REGEX.test(cleaned)) {
-    throw new HttpErrors.BadRequest(
-      'Format téléphone invalide. Exemple: +221771234567 (Orange/Free) ou +221331234567 (fixe)',
-    );
-  }
-  return cleaned;
-}
-
 // ─── Schémas de requête ───────────────────────────────────────────────────────
-const CredentialsSchema: SchemaObject = {
-  type: 'object',
-  required: ['identifier', 'type'],
-  properties: {
-    identifier: {type: 'string'},
-    type: {type: 'string', enum: ['email', 'telephone']},
-    mot_de_passe: {type: 'string', minLength: 8},
-    otp: {type: 'string', pattern: '^[0-9]{6}$'},
-  },
-};
-
-const SignupSchema: SchemaObject = {
-  type: 'object',
-  required: ['prenom', 'nom', 'email', 'telephone', 'mot_de_passe', 'role'],
-  properties: {
-    prenom: {type: 'string'},
-    nom: {type: 'string'},
-    email: {type: 'string', format: 'email'},
-    telephone: {type: 'string', description: 'Format: +221771234567'},
-    mot_de_passe: {type: 'string', minLength: 8},
-    role: {type: 'string', enum: ['courtier', 'acheteur']},
-    ville: {type: 'string'},
-  },
-};
-
-const VerifyOtpSchema: SchemaObject = {
-  type: 'object',
-  required: ['email', 'otp'],
-  properties: {
-    email: {type: 'string', format: 'email'},
-    otp: {type: 'string', pattern: '^[0-9]{6}$'},
-  },
-};
-
 const ForgotPasswordSchema: SchemaObject = {
   type: 'object',
   required: ['identifier'],
-  properties: {identifier: {type: 'string'}},
+  properties: {identifier: {type: 'string', maxLength: 255}},
 };
 
 const ResetPasswordSchema: SchemaObject = {
   type: 'object',
   required: ['token', 'newPassword'],
   properties: {
-    token: {type: 'string'},
-    newPassword: {type: 'string', minLength: 8},
+    token: {type: 'string', maxLength: 200},
+    newPassword: {type: 'string', minLength: 8, maxLength: 128},
   },
 };
-
-// ─── Interfaces ──────────────────────────────────────────────────────────────
-interface Credentials {
-  identifier: string;
-  type: 'email' | 'telephone';
-  mot_de_passe?: string;
-  otp?: string;
-}
-
-interface SignupData {
-  prenom: string;
-  nom: string;
-  email: string;
-  telephone: string;
-  mot_de_passe: string;
-  role: string;
-  ville?: string;
-}
-
-interface VerifyOtpData {
-  email: string;
-  otp: string;
-}
-
-interface ForgotPasswordData {
-  identifier: string;
-}
-
-interface ResetPasswordData {
-  token: string;
-  newPassword: string;
-}
 
 // ─── Controller ──────────────────────────────────────────────────────────────
 export class AuthController {
   constructor(
     @repository(UserRepository)
     public userRepository: UserRepository,
-    @inject(TokenServiceBindings.TOKEN_SERVICE)
-    public jwtService: JwtService,
+    @repository(RefreshTokenRepository)
+    public refreshTokenRepo: RefreshTokenRepository,
     @inject('services.EmailService')
     public emailService: EmailService,
   ) {}
 
-  // ─── Connexion email ou téléphone ─────────────────────────────────────────
-  @post('/login', {
-    responses: {
-      '200': {
-        description: 'JWT token',
-        content: {'application/json': {schema: {type: 'object', properties: {token: {type: 'string'}}}}},
-      },
-    },
-  })
-  async login(
-    @requestBody({description: 'Credentials', required: true, content: {'application/json': {schema: CredentialsSchema}}})
-    credentials: Credentials,
-  ): Promise<{token: string}> {
-    const {identifier, type, mot_de_passe, otp} = credentials;
-
-    const user = await this.userRepository.findOne({
-      where: type === 'email'
-        ? {email: identifier.toLowerCase().trim()}
-        : {telephone: identifier.replace(/\s/g, '')},
-    });
-
-    if (!user) throw new HttpErrors.Unauthorized('Identifiants invalides.');
-    if (!user.actif) throw new HttpErrors.Unauthorized('Compte désactivé.');
-    if (!user.email_verifie) throw new HttpErrors.Unauthorized('Email non vérifié. Contactez votre administrateur.');
-
-    if (type === 'email') {
-      if (!mot_de_passe) throw new HttpErrors.BadRequest('Mot de passe requis.');
-      const ok = await comparePassword(mot_de_passe, user.mot_de_passe);
-      if (!ok) throw new HttpErrors.Unauthorized('Identifiants invalides.');
-    } else {
-      // Connexion par OTP téléphone
-      if (!otp) {
-        const newOtp = this.emailService.generateOtp();
-        await this.userRepository.updateById(user.id!, {
-          otp: newOtp,
-          otp_expiry: this.emailService.getTokenExpiration(),
-        });
-        await this.emailService.sendOtpEmail(user.email, user.prenom, newOtp);
-        throw new HttpErrors.Unauthorized('OTP envoyé par email. Veuillez vérifier.');
-      }
-      if (otp !== user.otp || !user.otp_expiry || new Date(user.otp_expiry) < new Date()) {
-        throw new HttpErrors.Unauthorized('OTP invalide ou expiré.');
-      }
-      await this.userRepository.updateById(user.id!, {otp: undefined, otp_expiry: undefined});
-    }
-
-    // Mettre à jour la dernière connexion
-    await this.userRepository.updateById(user.id!, {derniere_connexion: new Date()});
-
-    const userProfile: UserProfile = {
-      [securityId]: user.id!,
-      name: `${user.prenom} ${user.nom}`.trim(),
-      email: user.email,
-      telephone: user.telephone,
-      roles: [user.role],
-    };
-
-    const token = await this.jwtService.generateToken(userProfile);
-    return {token};
-  }
-
-  // ─── Inscription ──────────────────────────────────────────────────────────
-  @post('/signup', {
-    responses: {
-      '200': {
-        description: 'Inscription en attente d\'approbation admin',
-        content: {'application/json': {schema: {type: 'object'}}},
-      },
-    },
-  })
-  async signup(
-    @requestBody({description: 'Données d\'inscription', required: true, content: {'application/json': {schema: SignupSchema}}})
-    signupData: SignupData,
-  ): Promise<Partial<User>> {
-    // Validation email jetable
-    const emailDomain = signupData.email.split('@')[1];
-    if (disposableEmailDomains.indexOf(emailDomain) !== -1) {
-      throw new HttpErrors.BadRequest('Les adresses email temporaires ne sont pas acceptées.');
-    }
-
-    // Validation téléphone Sénégal
-    signupData.telephone = validateSenegalPhone(signupData.telephone);
-
-    // Vérification unicité
-    const existing = await this.userRepository.findOne({
-      where: {or: [{email: signupData.email.toLowerCase()}, {telephone: signupData.telephone}]},
-    });
-    if (existing) throw new HttpErrors.Conflict('Email ou téléphone déjà utilisé.');
-
-    // Création de l'utilisateur (non vérifié)
-    const newUser = await this.userRepository.create({
-      prenom: signupData.prenom.trim(),
-      nom: signupData.nom.trim(),
-      email: signupData.email.toLowerCase().trim(),
-      mot_de_passe: signupData.mot_de_passe,
-      telephone: signupData.telephone,
-      role: signupData.role,
-      ville: signupData.ville ?? 'Dakar',
-      email_verifie: false,
-      actif: true,
-      abonnement: {plan: 'gratuit', actif: false, prix_fcfa: 0} as any,
-      badges: {verifie: false, top_courtier: false, ultra_reactif: false, photos_certifiees: false, premium: false} as any,
-      verification: {statut: 'en_attente'} as any,
-      stats: {nb_annonces_actives: 0, nb_annonces_total: 0, nb_transactions: 0, nb_vues_total: 0, nb_contacts_recus: 0, note_moyenne: 0, nb_avis: 0, taux_reponse: 0} as any,
-      limites: getLimitesParPlan('gratuit') as any,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-
-    // Notifier les admins
-    const admins = await this.userRepository.find({where: {role: 'admin'}});
-    for (const admin of admins) {
-      try {
-        await this.emailService.sendAdminRegistrationNotification(
-          admin.email,
-          admin.prenom,
-          `${newUser.prenom} ${newUser.nom}`,
-          newUser.email,
-          newUser.telephone,
-          newUser.role,
-          new Date().toLocaleString('fr-FR'),
-        );
-      } catch (e) {
-        console.error(`Notification admin ${admin.email} échouée:`, e);
-      }
-    }
-
-    // Email "en attente d'approbation" à l'utilisateur
-    try {
-      await this.emailService.sendRegistrationPendingEmail(
-        newUser.email,
-        newUser.prenom,
-        newUser.role,
-      );
-    } catch (e) {
-      console.error('Email attente inscription échoué:', e);
-    }
-
-    const {mot_de_passe, otp, otp_expiry, ...safe} = newUser;
-    return safe;
-  }
-
-  // ─── Vérification OTP (après approbation admin) ──────────────────────────
-  @post('/verify-email-otp', {
-    responses: {'204': {description: 'Email vérifié avec succès'}},
-  })
-  async verifyEmailOtp(
-    @requestBody({required: true, content: {'application/json': {schema: VerifyOtpSchema}}})
-    data: VerifyOtpData,
-  ): Promise<void> {
-    const user = await this.userRepository.findOne({
-      where: {
-        email: data.email.toLowerCase(),
-        otp: data.otp,
-        otp_expiry: {gt: new Date().toISOString()},
-      } as any,
-    });
-    if (!user) throw new HttpErrors.Unauthorized('OTP invalide ou expiré.');
-
-    await this.userRepository.updateById(user.id!, {
-      email_verifie: true,
-      otp: undefined,
-      otp_expiry: undefined,
-    });
-
-    await this.emailService.sendWelcomeEmail(user.email, user.prenom);
+  /** Révoque toutes les sessions (refresh tokens) d'un utilisateur. */
+  private async _revoquerSessions(userId: string): Promise<void> {
+    await this.refreshTokenRepo.updateAll(
+      {revoque: true} as object,
+      {user_id: userId, revoque: false} as object,
+    );
   }
 
   // ─── Changement de mot de passe (authentifié) ────────────────────────────
@@ -316,8 +77,8 @@ export class AuthController {
             type: 'object',
             required: ['oldPassword', 'newPassword'],
             properties: {
-              oldPassword: {type: 'string'},
-              newPassword: {type: 'string', minLength: 8},
+              oldPassword: {type: 'string', maxLength: 128},
+              newPassword: {type: 'string', minLength: 8, maxLength: 128},
             },
           },
         },
@@ -325,32 +86,40 @@ export class AuthController {
     })
     body: {oldPassword: string; newPassword: string},
   ): Promise<void> {
-    const user = await this.userRepository.findById(currentUser[securityId]);
+    const userId = currentUser[securityId];
+    const user = await this.userRepository.findById(userId);
     const ok = await comparePassword(body.oldPassword, user.mot_de_passe);
     if (!ok) throw new HttpErrors.Unauthorized('Ancien mot de passe incorrect.');
-    await this.userRepository.updateById(currentUser[securityId], {mot_de_passe: body.newPassword});
+    await this.userRepository.updateById(userId, {mot_de_passe: body.newPassword});
+    // Les autres appareils connectés doivent se reconnecter.
+    await this._revoquerSessions(userId);
     await this.emailService.sendPasswordChangedEmail(user.email, user.prenom);
   }
 
   // ─── Mot de passe oublié ──────────────────────────────────────────────────
+  // Réponse identique que le compte existe ou non : sinon la route permet de
+  // savoir si un email/téléphone est inscrit (énumération de comptes).
   @post('/forgot-password', {
-    responses: {'204': {description: 'Lien de réinitialisation envoyé'}},
+    responses: {'204': {description: 'Si le compte existe, un lien a été envoyé'}},
   })
   async forgotPassword(
     @requestBody({required: true, content: {'application/json': {schema: ForgotPasswordSchema}}})
-    data: ForgotPasswordData,
+    data: {identifier: string},
   ): Promise<void> {
+    const identifier = data.identifier.trim();
     const user = await this.userRepository.findOne({
-      where: {or: [{email: data.identifier}, {telephone: data.identifier}]},
+      where: {or: [{email: identifier.toLowerCase()}, {telephone: identifier.replace(/\s/g, '')}]},
     });
-    if (!user) throw new HttpErrors.NotFound('Email ou téléphone introuvable.');
+    if (!user || !user.actif) return;
 
     const resetToken = this.emailService.generateResetToken();
     await this.userRepository.updateById(user.id!, {
       reset_password_token: resetToken,
       reset_password_expiry: new Date(this.emailService.getTokenExpiration()),
     });
-    await this.emailService.sendPasswordResetEmail(user.email, user.prenom, resetToken);
+    await this.emailService
+      .sendPasswordResetEmail(user.email, user.prenom, resetToken)
+      .catch(e => console.error('[Auth] Envoi email reset échoué:', e));
   }
 
   // ─── Réinitialisation du mot de passe ────────────────────────────────────
@@ -359,28 +128,30 @@ export class AuthController {
   })
   async resetPassword(
     @requestBody({required: true, content: {'application/json': {schema: ResetPasswordSchema}}})
-    data: ResetPasswordData,
+    data: {token: string; newPassword: string},
   ): Promise<void> {
     const user = await this.userRepository.findOne({
       where: {
         reset_password_token: data.token,
         reset_password_expiry: {gt: new Date().toISOString()},
-      } as any,
+      } as object,
     });
     if (!user) throw new HttpErrors.Unauthorized('Token invalide ou expiré.');
 
     await this.userRepository.updateById(user.id!, {
       mot_de_passe: data.newPassword,
-      reset_password_token: undefined,
-      reset_password_expiry: undefined,
-    });
+      reset_password_token: null,
+      reset_password_expiry: null,
+    } as object);
+    // Un mot de passe réinitialisé = compte potentiellement compromis :
+    // toutes les sessions existantes sont fermées.
+    await this._revoquerSessions(user.id!);
     await this.emailService.sendPasswordChangedEmail(user.email, user.prenom);
   }
 
   // ─── Redirection vers l'app (ouverte depuis le lien email) ────────────────
-  // La saisie du nouveau mot de passe se fait maintenant dans un écran
-  // Flutter natif (ResetPasswordView), pas dans un formulaire web — ce lien
-  // ne fait que relayer le token vers l'app, même pattern que le retour Wave.
+  // La saisie du nouveau mot de passe se fait dans un écran Flutter natif
+  // (ResetPasswordView) : ce lien ne fait que relayer le token vers l'app.
   @get('/reset-password', {
     responses: {'200': {description: 'Redirection vers l\'app ou page d\'erreur'}},
   })
@@ -388,8 +159,8 @@ export class AuthController {
     @param.query.string('token') token: string,
     @inject(RestBindings.Http.RESPONSE) res: Response,
   ): Promise<Response> {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
     if (!token) {
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Lien invalide</title>
 <style>body{font-family:Arial;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f4f6f9;margin:0}
 .box{background:#fff;border-radius:12px;padding:40px;max-width:440px;width:90%;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,.1)}
@@ -399,7 +170,6 @@ h2{color:#e53e3e}.badge{font-size:56px;margin-bottom:16px}</style></head>
       return res;
     }
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(appLinkInterstitialHtml({
       appUrl: `diwane://reset-password?token=${encodeURIComponent(token)}`,
       webUrl: webAppUrl(`/diwane/reset-password?token=${encodeURIComponent(token)}`),
@@ -412,74 +182,10 @@ h2{color:#e53e3e}.badge{font-size:56px;margin-bottom:16px}</style></head>
     responses: {'204': {description: 'Email vérifié (legacy)'}},
   })
   async verifyEmail(@param.query.string('token') token: string): Promise<void> {
+    if (!token) throw new HttpErrors.Unauthorized('Token de vérification invalide.');
     const user = await this.userRepository.findOne({where: {token_email: token}});
     if (!user) throw new HttpErrors.Unauthorized('Token de vérification invalide.');
-    await this.userRepository.updateById(user.id!, {email_verifie: true, token_email: undefined});
+    await this.userRepository.updateById(user.id!, {email_verifie: true, token_email: null} as object);
     await this.emailService.sendWelcomeEmail(user.email, user.prenom);
-  }
-
-  // ─── Déconnexion ──────────────────────────────────────────────────────────
-  @authenticate('jwt')
-  @post('/logout', {
-    responses: {'204': {description: 'Déconnecté'}},
-  })
-  async logout(): Promise<void> {
-    // JWT stateless : déconnexion gérée côté client
-  }
-
-  // ─── Admin : envoyer un OTP à un utilisateur pour validation ─────────────
-  @authenticate('jwt')
-  @post('/send-user-otp', {
-    responses: {
-      '200': {
-        description: 'OTP envoyé',
-        content: {'application/json': {schema: {type: 'object', properties: {message: {type: 'string'}, userId: {type: 'string'}, email: {type: 'string'}}}}},
-      },
-    },
-  })
-  async sendUserOtp(
-    @inject(SecurityBindings.USER) currentUser: UserProfile,
-    @requestBody({
-      required: true,
-      content: {
-        'application/json': {
-          schema: {
-            type: 'object',
-            properties: {
-              userId: {type: 'string'},
-              email: {type: 'string'},
-            },
-          },
-        },
-      },
-    })
-    data: {userId?: string; email?: string},
-  ): Promise<{message: string; userId: string; email: string}> {
-    const roles: string[] = (currentUser.roles as string[]) || [];
-    const isAdmin = roles.some(r => String(r).toLowerCase() === 'admin');
-    if (!isAdmin) throw new HttpErrors.Forbidden('Réservé aux administrateurs.');
-
-    if (!data.userId && !data.email) {
-      throw new HttpErrors.BadRequest('userId ou email requis.');
-    }
-
-    const user = data.userId
-      ? await this.userRepository.findById(data.userId)
-      : await this.userRepository.findOne({where: {email: data.email}});
-
-    if (!user) throw new HttpErrors.NotFound('Utilisateur introuvable.');
-    if (user.email_verifie) throw new HttpErrors.BadRequest('Utilisateur déjà vérifié.');
-
-    const newOtp = this.emailService.generateOtp();
-    await this.userRepository.updateById(user.id!, {
-      otp: newOtp,
-      otp_expiry: this.emailService.getTokenExpiration(),
-    });
-
-    await this.emailService.sendOtpEmail(user.email, user.prenom, newOtp, true);
-
-    console.log(`Admin ${currentUser.email} a envoyé un OTP à ${user.email}`);
-
-    return {message: 'OTP envoyé avec succès.', userId: user.id!, email: user.email};
   }
 }

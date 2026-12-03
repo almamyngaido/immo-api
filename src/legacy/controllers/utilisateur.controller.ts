@@ -21,8 +21,8 @@ import {
   response,
 } from '@loopback/rest';
 import {SecurityBindings, securityId, UserProfile} from '@loopback/security';
-import {Utilisateur} from '../models';
-import {UtilisateurRepository} from '../repositories';
+import {Utilisateur} from '../../models';
+import {UtilisateurRepository} from '../../repositories';
 
 export class UtilisateurController {
   constructor(

@@ -19,22 +19,10 @@ export * from './avis.controller';
 export * from './favori.controller';
 
 // ─── Utilitaires conservés ────────────────────────────────────────────────────
-export * from './file-upload.controller';
 export * from './temp-upload.controller';
 export * from './ping.controller';
 
-// ─── Anciens controllers France B2B (conservés, non exportés si conflit) ─────
-// @deprecated — À supprimer après migration complète des données
-export * from './bien-immo-media.controller';
-export * from './bien-immo-utilisateur.controller';
-export * from './bien-immo.controller';
-export * from './media-bien-immo.controller';
-export * from './media.controller';
-export * from './panier-utilisateur.controller';
-export * from './panier.controller';
-export * from './role.controller';
-export * from './utilisateur-bien-immo.controller';
-export * from './utilisateur-panier.controller';
-export * from './utilisateur-role.controller';
-export * from './utilisateur.controller';
-
+// Les anciens controllers France B2B (bien-immos, media, paniers, roles,
+// utilisateurs…) ont été déplacés dans src/legacy/controllers : ils étaient
+// montés sans aucune authentification. Le boot ne charge que ce dossier-ci
+// (application.ts → bootOptions.controllers.dirs), ils ne sont donc plus exposés.

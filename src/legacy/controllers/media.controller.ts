@@ -17,8 +17,8 @@ import {
   requestBody,
   response,
 } from '@loopback/rest';
-import {Media} from '../models';
-import {MediaRepository} from '../repositories';
+import {Media} from '../../models';
+import {MediaRepository} from '../../repositories';
 
 export class MediaController {
   constructor(

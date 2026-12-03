@@ -24,6 +24,7 @@ import * as path from 'path';
 import {getLimitesParPlan} from '../models';
 import {InvitationAgenceRepository, UserRepository} from '../repositories';
 import {diwaneEmail} from '../services/diwane-email.service';
+import {escapeHtml, jsLiteral} from '../utils/html.utils';
 
 function genToken(): string {
   return crypto.randomBytes(32).toString('hex');
@@ -483,7 +484,7 @@ h2{color:#e53e3e}</style></head><body>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Rejoindre ${invitation.agence_nom} — Diwane</title>
+  <title>Rejoindre ${escapeHtml(invitation.agence_nom)} — Diwane</title>
   <style>
     *{box-sizing:border-box}
     body{font-family:Arial,sans-serif;background:#f4f6f9;margin:0;padding:20px;display:flex;align-items:flex-start;justify-content:center;min-height:100vh}
@@ -507,16 +508,16 @@ h2{color:#e53e3e}</style></head><body>
 <div class="wrap">
   <div class="header"><h1>Diwane</h1></div>
   <div class="body">
-    <h2>Rejoindre ${invitation.agence_nom}</h2>
+    <h2>Rejoindre ${escapeHtml(invitation.agence_nom)}</h2>
     <p style="color:#555;font-size:14px">
-      <strong>${invitation.proprietaire_nom}</strong> vous invite à rejoindre son agence.<br>
+      <strong>${escapeHtml(invitation.proprietaire_nom)}</strong> vous invite à rejoindre son agence.<br>
       Complétez le formulaire pour créer votre compte avec le <strong>plan Pro</strong>.
     </p>
     <form id="f" onsubmit="soumettre(event)">
       <label>Prénom</label>
-      <input id="prenom" type="text" value="${invitation.prenom_invite ?? ''}" required>
+      <input id="prenom" type="text" value="${escapeHtml(invitation.prenom_invite)}" required>
       <label>Nom</label>
-      <input id="nom" type="text" value="${invitation.nom_invite ?? ''}" required>
+      <input id="nom" type="text" value="${escapeHtml(invitation.nom_invite)}" required>
       <label>Téléphone (+221XXXXXXXXX)</label>
       <input id="tel" type="tel" placeholder="+221771234567" required>
       <label>Mot de passe (min. 6 caractères)</label>
@@ -540,11 +541,11 @@ async function soumettre(e) {
   document.getElementById('btn').disabled = true;
   document.getElementById('btn').textContent = 'Création en cours…';
   try {
-    const r = await fetch('${APP_URL_JS}/api/agence/rejoindre-nouveau', {
+    const r = await fetch(${jsLiteral(APP_URL_JS + '/api/agence/rejoindre-nouveau')}, {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify({
-        token: '${token}',
+        token: ${jsLiteral(token)},
         prenom: document.getElementById('prenom').value.trim(),
         nom: document.getElementById('nom').value.trim(),
         telephone: document.getElementById('tel').value.trim(),

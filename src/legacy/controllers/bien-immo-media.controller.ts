@@ -18,8 +18,8 @@ import {
 import {
   BienImmo,
   Media,
-} from '../models';
-import {BienImmoRepository} from '../repositories';
+} from '../../models';
+import {BienImmoRepository} from '../../repositories';
 
 export class BienImmoMediaController {
   constructor(

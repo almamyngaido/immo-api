@@ -1,14 +1,38 @@
 import {MiddlewareSequence, RequestContext} from '@loopback/rest';
-import {loginRateLimit, refreshRateLimit, registerRateLimit} from './middleware/rate-limit.middleware';
+import {
+  emailResendRateLimit,
+  loginRateLimit,
+  passwordRateLimit,
+  publicFormRateLimit,
+  refreshRateLimit,
+  registerRateLimit,
+} from './middleware/rate-limit.middleware';
 
 const isProd = process.env.NODE_ENV === 'production';
 
-const RATE_LIMITS: Array<{path: string; middleware: typeof loginRateLimit}> = [
+// Seules les requêtes qui écrivent (POST/PUT/PATCH) sont limitées : un GET
+// sur la même URL (ex. GET /reset-password, la page relais du lien email)
+// ne doit pas consommer le quota.
+const RATE_LIMITS: Array<{path: string | RegExp; middleware: typeof loginRateLimit}> = [
   {path: '/api/users/login', middleware: loginRateLimit},
   {path: '/api/users/refresh', middleware: refreshRateLimit},
-  {path: '/api/auth/renvoyer-verification', middleware: loginRateLimit},
+  {path: '/api/auth/renvoyer-verification', middleware: emailResendRateLimit},
   {path: '/api/users', middleware: registerRateLimit},
+  {path: '/forgot-password', middleware: passwordRateLimit},
+  {path: '/reset-password', middleware: passwordRateLimit},
+  {path: '/change-password', middleware: passwordRateLimit},
+  {path: /^\/api\/biens\/[^/]+\/contact$/, middleware: publicFormRateLimit},
+  {path: '/demandes-contact', middleware: publicFormRateLimit},
+  {path: '/demandes-contact/confirmer-visite', middleware: publicFormRateLimit},
+  {path: '/api/agence/rejoindre-nouveau', middleware: publicFormRateLimit},
 ];
+
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
+
+function findRateLimit(method: string, path: string) {
+  if (!WRITE_METHODS.has(method)) return undefined;
+  return RATE_LIMITS.find(r => (typeof r.path === 'string' ? r.path === path : r.path.test(path)));
+}
 
 /**
  * Adapte un middleware Express (req, res, next) en promesse : resolve(true)
@@ -56,7 +80,7 @@ export class MySequence extends MiddlewareSequence {
 
     // Rate limiting — même raison que les en-têtes ci-dessus : doit tourner
     // avant que LoopBack ne trouve/exécute la route.
-    const limit = RATE_LIMITS.find(r => request.path === r.path);
+    const limit = findRateLimit(request.method, request.path);
     if (limit) {
       const shouldContinue = await runExpressMiddleware(limit.middleware, request, response);
       if (!shouldContinue) return; // réponse 429 déjà envoyée par express-rate-limit

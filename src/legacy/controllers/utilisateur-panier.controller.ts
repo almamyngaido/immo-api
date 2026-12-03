@@ -18,8 +18,8 @@ import {
 import {
   Utilisateur,
   Panier,
-} from '../models';
-import {UtilisateurRepository} from '../repositories';
+} from '../../models';
+import {UtilisateurRepository} from '../../repositories';
 
 export class UtilisateurPanierController {
   constructor(

@@ -9,8 +9,8 @@ import {
 import {
   Panier,
   Utilisateur,
-} from '../models';
-import {PanierRepository} from '../repositories';
+} from '../../models';
+import {PanierRepository} from '../../repositories';
 
 export class PanierUtilisateurController {
   constructor(

@@ -18,8 +18,8 @@ import {
   requestBody,
   response,
 } from '@loopback/rest';
-import {BienImmo} from '../models';
-import {BienImmoRepository} from '../repositories';
+import {BienImmo} from '../../models';
+import {BienImmoRepository} from '../../repositories';
 
 export class BienImmoController {
   constructor(

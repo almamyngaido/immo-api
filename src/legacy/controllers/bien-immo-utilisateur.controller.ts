@@ -9,8 +9,8 @@ import {
 import {
   BienImmo,
   Utilisateur,
-} from '../models';
-import {BienImmoRepository} from '../repositories';
+} from '../../models';
+import {BienImmoRepository} from '../../repositories';
 
 export class BienImmoUtilisateurController {
   constructor(

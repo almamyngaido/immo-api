@@ -18,8 +18,8 @@ import {
   response,
   HttpErrors,
 } from '@loopback/rest';
-import {BienImmo, BienPanier, Panier} from '../models';
-  import { PanierRepository, BienPanierRepository, BienImmoRepository } from '../repositories';
+import {BienImmo, BienPanier, Panier} from '../../models';
+  import { PanierRepository, BienPanierRepository, BienImmoRepository } from '../../repositories';
 
 export class PanierController {
   constructor(

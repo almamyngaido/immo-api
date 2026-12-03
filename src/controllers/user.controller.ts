@@ -18,6 +18,7 @@ import {
 import {SecurityBindings, securityId, UserProfile} from '@loopback/security';
 import {User} from '../models';
 import {UserRepository} from '../repositories';
+import {publicCourtier, SELF_EDITABLE_FIELDS, stripSecrets} from '../utils/user-projection';
 
 export class UserController {
   constructor(
@@ -45,11 +46,8 @@ export class UserController {
       order: ['stats.note_moyenne DESC'],
     });
 
-    // Masquer les données sensibles
-    return users.map(u => {
-      const {mot_de_passe, otp, otp_expiry, token_email, reset_password_token, ...safe} = u;
-      return safe;
-    });
+    // Profil public : liste blanche (pas d'email, de chemins CNI, de jeton FCM…)
+    return users.map(publicCourtier);
   }
 
   // ─── Obtenir un courtier par ID (public) ───────────────────────────────────
@@ -62,8 +60,7 @@ export class UserController {
     if (user.role !== 'courtier') {
       throw new HttpErrors.NotFound('Courtier introuvable');
     }
-    const {mot_de_passe, otp, otp_expiry, token_email, reset_password_token, ...safe} = user;
-    return safe;
+    return publicCourtier(user);
   }
 
   // ─── Mon profil (authentifié) ───────────────────────────────────────────────
@@ -76,8 +73,7 @@ export class UserController {
     @inject(SecurityBindings.USER) currentUser: UserProfile,
   ): Promise<Partial<User>> {
     const user = await this.userRepository.findById(currentUser[securityId]);
-    const {mot_de_passe, otp, otp_expiry, token_email, reset_password_token, ...safe} = user;
-    return safe;
+    return stripSecrets(user);
   }
 
   // ─── Mettre à jour mon profil ───────────────────────────────────────────────
@@ -93,20 +89,22 @@ export class UserController {
         'application/json': {
           schema: {
             type: 'object',
+            // Tout champ hors de cette liste est rejeté (422) par la validation.
+            additionalProperties: false,
             properties: {
-              prenom: {type: 'string'},
-              nom: {type: 'string'},
-              bio: {type: 'string'},
-              avatar_url: {type: 'string'},
-              ville: {type: 'string'},
-              quartier: {type: 'string'},
-              adresse: {type: 'string'},
-              nom_agence: {type: 'string'},
-              zone_intervention: {type: 'array', items: {type: 'string'}},
-              annees_experience: {type: 'number'},
-              langues: {type: 'array', items: {type: 'string'}},
+              prenom: {type: 'string', maxLength: 100},
+              nom: {type: 'string', maxLength: 100},
+              bio: {type: 'string', maxLength: 500},
+              avatar_url: {type: 'string', maxLength: 1000},
+              ville: {type: 'string', maxLength: 100},
+              quartier: {type: 'string', maxLength: 100},
+              adresse: {type: 'string', maxLength: 300},
+              nom_agence: {type: 'string', maxLength: 200},
+              zone_intervention: {type: 'array', items: {type: 'string', maxLength: 100}, maxItems: 30},
+              annees_experience: {type: 'number', minimum: 0, maximum: 80},
+              langues: {type: 'array', items: {type: 'string', maxLength: 50}, maxItems: 20},
               preferences_recherche: {type: 'object'},
-              fcm_token: {type: 'string'},
+              fcm_token: {type: 'string', maxLength: 500},
               notifications_actives: {type: 'boolean'},
             },
           },
@@ -115,14 +113,19 @@ export class UserController {
     })
     update: Partial<User>,
   ): Promise<void> {
-    // Interdire la modification de champs sensibles via cette route
-    const forbidden = ['role', 'email', 'telephone', 'mot_de_passe', 'email_verifie', 'badges', 'abonnement', 'verification', 'actif'];
-    for (const field of forbidden) {
-      if (field in update) {
-        throw new HttpErrors.Forbidden(`Le champ '${field}' ne peut pas être modifié via cette route.`);
-      }
+    // Liste blanche (et non plus liste noire) : le modèle User est strict:false,
+    // donc avec l'ancienne liste de champs interdits on pouvait encore écrire
+    // limites, stats, "abonnement.plan"… Défense en profondeur si la
+    // validation du schéma ci-dessus était un jour contournée.
+    const editable = SELF_EDITABLE_FIELDS as readonly string[];
+    const rejected = Object.keys(update).filter(k => !editable.includes(k));
+    if (rejected.length) {
+      throw new HttpErrors.Forbidden(`Champ(s) non modifiable(s) via cette route : ${rejected.join(', ')}`);
     }
-    await this.userRepository.updateById(currentUser[securityId], update);
+    await this.userRepository.updateById(currentUser[securityId], {
+      ...update,
+      updatedAt: new Date(),
+    } as Partial<User>);
   }
 
   // ─── Admin : lister tous les utilisateurs ──────────────────────────────────
@@ -141,10 +144,7 @@ export class UserController {
     const where: any = {};
     if (role) where.role = role;
     const users = await this.userRepository.find({where, limit, skip});
-    return users.map(u => {
-      const {mot_de_passe, ...safe} = u;
-      return safe;
-    });
+    return users.map(stripSecrets);
   }
 
   // ─── Admin : obtenir un utilisateur ────────────────────────────────────────
@@ -159,8 +159,7 @@ export class UserController {
   ): Promise<Partial<User>> {
     this.requireAdmin(currentUser);
     const user = await this.userRepository.findById(id);
-    const {mot_de_passe, ...safe} = user;
-    return safe;
+    return stripSecrets(user);
   }
 
   // ─── Admin : mettre à jour un utilisateur ──────────────────────────────────

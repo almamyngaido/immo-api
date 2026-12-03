@@ -17,8 +17,8 @@ import {
   requestBody,
   response,
 } from '@loopback/rest';
-import {BienPanier} from '../models';
-import {BienPanierRepository} from '../repositories';
+import {BienPanier} from '../../models';
+import {BienPanierRepository} from '../../repositories';
 
 export class BienpanierController {
   constructor(

@@ -19,8 +19,8 @@ import {
 Utilisateur,
 UtilisateurRole,
 Role,
-} from '../models';
-import {UtilisateurRepository} from '../repositories';
+} from '../../models';
+import {UtilisateurRepository} from '../../repositories';
 
 export class UtilisateurRoleController {
   constructor(

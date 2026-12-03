@@ -8,7 +8,7 @@ import {
   requestBody,
   param,
 } from '@loopback/rest';
-import {BienImmoRepository, MediaRepository} from '../repositories';
+import {BienImmoRepository, MediaRepository} from '../../repositories';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';

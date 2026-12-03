@@ -87,7 +87,11 @@ export class ImmoApiApplication extends BootMixin(
     // Static files
     this.static('/', path.join(__dirname, '../public'));
     this.static('/admin', path.join(__dirname, '../public/admin'));
-    this.static('/uploads', path.join(__dirname, '../uploads'));
+    // Pas de this.static('/uploads') : ce dossier contient les scans de CNI en
+    // mode STORAGE_DRIVER=local (uploads/cni/<userId>/…), qui étaient alors
+    // téléchargeables publiquement. Les CNI ne se consultent que via les URLs
+    // signées de /api/admin/cni/view/{token}. Les photos d'annonces sont sur
+    // Cloudinary.
 
     // Explorer — désactivé en production
     if (!isProd) {

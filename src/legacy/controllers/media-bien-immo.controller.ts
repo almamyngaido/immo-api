@@ -9,8 +9,8 @@ import {
 import {
   Media,
   BienImmo,
-} from '../models';
-import {MediaRepository} from '../repositories';
+} from '../../models';
+import {MediaRepository} from '../../repositories';
 
 export class MediaBienImmoController {
   constructor(
