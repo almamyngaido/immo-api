@@ -8,6 +8,7 @@
 import {User} from '../models';
 import {CheckoutTokenRepository, UserRepository} from '../repositories';
 import {CheckoutLinkService} from './checkout-link.service';
+import {lienDesinscription} from './desinscription.service';
 import {diwaneEmail} from './diwane-email.service';
 
 const DELAI_MS = 7 * 24 * 3600 * 1000;
@@ -36,7 +37,7 @@ export async function envoyerEmailQuota(
 
   try {
     const {url} = await new CheckoutLinkService(tokenRepo).creerLien(id, 'abonnement');
-    await diwaneEmail.envoyerLimiteAnnonces(user.email, user.prenom, url, limite);
+    await diwaneEmail.envoyerLimiteAnnonces(user.email, user.prenom, url, limite, lienDesinscription(id));
     return true;
   } catch (e) {
     // Rien n'est parti : on pourra réessayer à la prochaine tentative.

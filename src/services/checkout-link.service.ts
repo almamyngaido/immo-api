@@ -16,6 +16,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.CHECKOUT_SECRET) {
   throw new Error('CHECKOUT_SECRET doit être défini en production.');
 }
 const SECRET = process.env.CHECKOUT_SECRET || 'dev-checkout-secret-change-me-32-chars!!';
+/** Partagé avec les liens de désinscription (même niveau de confiance). */
+export const CHECKOUT_LINK_SECRET = SECRET;
 const VALIDITE_HEURES = 48;
 
 export type TypeCheckout = 'abonnement' | 'boost';

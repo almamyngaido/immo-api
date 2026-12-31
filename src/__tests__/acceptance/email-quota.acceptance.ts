@@ -20,7 +20,7 @@ describe('Email « limite d\'annonces atteinte »', function () {
   let userRepo: UserRepository;
   let bienRepo: BienRepository;
   let tokenRepo: CheckoutTokenRepository;
-  let envois: Array<{email: string; lien: string; limite: number}>;
+  let envois: Array<{email: string; lien: string; limite: number; desinscription: string}>;
   let panne: boolean;
   const original = diwaneEmail.envoyerLimiteAnnonces;
 
@@ -29,9 +29,9 @@ describe('Email « limite d\'annonces atteinte »', function () {
     userRepo = await app.get('repositories.UserRepository');
     bienRepo = await app.get('repositories.BienRepository');
     tokenRepo = await app.get('repositories.CheckoutTokenRepository');
-    diwaneEmail.envoyerLimiteAnnonces = async (email, _prenom, lien, limite) => {
+    diwaneEmail.envoyerLimiteAnnonces = async (email, _prenom, lien, limite, desinscription) => {
       if (panne) throw new Error('Brevo indisponible');
-      envois.push({email, lien, limite});
+      envois.push({email, lien, limite, desinscription});
     };
   });
 
@@ -124,6 +124,72 @@ describe('Email « limite d\'annonces atteinte »', function () {
     await publier(jeton, {statut: 'brouillon'}).expect(200);
     await attendre();
     expect(envois).to.have.length(0);
+  });
+
+  it('le lien de désinscription arrête les emails, sans agir à la simple ouverture', async () => {
+    const {id, jeton} = await courtier();
+    await publier(jeton).expect(403);
+    await attendre();
+    const url = new URL(envois[0].desinscription);
+    const chemin = url.pathname + url.search;
+    const accord = async () => (await userRepo.findById(id)).consentement_communications?.accepte;
+
+    const page = await client.get(chemin).expect(200).expect('Content-Type', /html/);
+    expect(await accord()).to.be.true();
+
+    // Bouton de la page (même adresse), envoyé comme le fait un navigateur.
+    const action = /action="([^"]+)"/.exec(page.text)![1];
+    expect(action).to.equal(chemin);
+    await client.post(action).type('form').send('').expect(200);
+    expect(await accord()).to.be.false();
+
+    // Bouton « Se désabonner » de Gmail : format RFC 8058, et répétable.
+    await client.post(chemin).type('form').send('List-Unsubscribe=One-Click').expect(200);
+
+    await userRepo.updateById(id, {dernier_email_quota: new Date(0)});
+    await publier(jeton).expect(403);
+    await attendre();
+    expect(envois).to.have.length(1);
+  });
+
+  it('un lien falsifié ou d\'un autre type ne désinscrit personne', async () => {
+    const {id, jeton} = await courtier();
+    await publier(jeton).expect(403);
+    await attendre();
+    const paiement = new URL(envois[0].lien).searchParams.get('t')!;
+    const desinscription = new URL(envois[0].desinscription).searchParams.get('t')!;
+    for (const t of [paiement, desinscription + 'x', '']) {
+      await client.get('/desinscription').query({t}).expect(400);
+      await client.post('/desinscription').query({t}).expect(400);
+    }
+    expect((await userRepo.findById(id)).consentement_communications?.accepte).to.be.true();
+    // Et un lien de désinscription n'ouvre pas la page de paiement.
+    await client.get('/checkout/verify').query({t: desinscription}).expect(401);
+  });
+
+  it('emails d\'information : lien et en-têtes ; lien de paiement demandé : aucun', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const service = diwaneEmail as any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mails: any[] = [];
+    const apiAvant = service.api;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    service.api = {sendTransacEmail: async (m: any) => mails.push(m)};
+    try {
+      const u = 'https://api.test/desinscription?t=abc';
+      await original.call(diwaneEmail, 'a@example.com', 'Awa', 'https://p.test', 5, u);
+      await diwaneEmail.envoyerLienPaiement('a@example.com', 'Awa', 'https://p.test', 'bienvenue', 'abonnement', u);
+      await diwaneEmail.envoyerLienPaiement('a@example.com', 'Awa', 'https://p.test', 'renvoi');
+      for (const m of mails.slice(0, 2)) {
+        expect(m.htmlContent).to.containEql(`href="${u}"`);
+        expect(m.textContent).to.containEql(u);
+        expect(m.headers['List-Unsubscribe']).to.equal(`<${u}>`);
+      }
+      expect(mails[2].headers).to.be.undefined();
+      expect(mails[2].htmlContent + mails[2].textContent).to.not.match(/désinscrire/);
+    } finally {
+      service.api = apiAvant;
+    }
   });
 
   it('si l\'envoi échoue, la tentative suivante réessaie', async () => {

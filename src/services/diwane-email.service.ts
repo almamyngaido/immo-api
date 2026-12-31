@@ -45,6 +45,11 @@ function baseTemplate(
 </body></html>`;
 }
 
+/** Pied de page des emails d'information, avec le lien de désinscription. */
+function piedDesinscription(lien: string): string {
+  return `Vous recevez cet email car vous avez accepté les communications de ${APP_NAME}.<br><a href="${escapeHtml(lien)}" style="color:#666">Me désinscrire</a>`;
+}
+
 class DiwaneEmailService {
   private api: brevo.TransactionalEmailsApi | null = null;
   private senderEmail: string;
@@ -64,7 +69,9 @@ class DiwaneEmailService {
     }
   }
 
-  private async send(to: string, subject: string, html: string, text: string): Promise<void> {
+  // desinscription : lien ajouté aux en-têtes pour que Gmail, Outlook… affichent
+  // leur propre bouton « Se désabonner ».
+  private async send(to: string, subject: string, html: string, text: string, desinscription?: string): Promise<void> {
     if (!this.api) {
       console.log(`[DiwaneEmail DEV] À: ${to} | Sujet: ${subject}\n${text}`);
       return;
@@ -76,6 +83,13 @@ class DiwaneEmailService {
     mail.subject     = subject;
     mail.htmlContent = html;
     mail.textContent = text; // version texte brut — réduit le score spam
+
+    if (desinscription) {
+      mail.headers = {
+        'List-Unsubscribe': `<${desinscription}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      };
+    }
 
     await this.api.sendTransacEmail(mail);
     console.log(`[DiwaneEmail] ✅ Envoyé à ${to}`);
@@ -161,6 +175,7 @@ class DiwaneEmailService {
     lien: string,
     contexte: 'bienvenue' | 'renvoi',
     type: 'abonnement' | 'boost' = 'abonnement',
+    desinscription?: string,
   ): Promise<void> {
     const objet = type === 'boost' ? 'mettre en avant vos annonces' : 'choisir votre formule courtier';
     const intro = contexte === 'bienvenue'
@@ -174,19 +189,25 @@ class DiwaneEmailService {
       <div style="text-align:center"><a href="${lien}" class="btn">${type === 'boost' ? 'Mettre en avant une annonce' : 'Voir les formules'}</a></div>
       <hr class="divider">
       <p style="font-size:13px;color:#888">Ce lien est personnel, valable 48 heures et utilisable une seule fois. Paiement par Wave. Si le lien a expiré, vous pourrez en demander un nouveau depuis la page qui s'ouvrira.</p>
-    `);
+    `, desinscription && piedDesinscription(desinscription));
     const text = `Bonjour ${prenom},
 
 Pour ${objet}, ouvrez ce lien (valable 48 h, usage unique) :
 ${lien}
-
+${desinscription ? `\nMe désinscrire : ${desinscription}\n` : ''}
 — L'équipe ${APP_NAME}`;
     const sujet = contexte === 'bienvenue' ? `Bienvenue sur ${APP_NAME}` : `Votre lien ${APP_NAME}`;
-    await this.send(email, sujet, html, text);
+    await this.send(email, sujet, html, text, desinscription);
   }
 
   // ─── Limite d'annonces atteinte (courtiers ayant donné leur accord) ─────────
-  async envoyerLimiteAnnonces(email: string, prenom: string, lien: string, limite: number): Promise<void> {
+  async envoyerLimiteAnnonces(
+    email: string,
+    prenom: string,
+    lien: string,
+    limite: number,
+    desinscription: string,
+  ): Promise<void> {
     const html = baseTemplate(`
       <h2>Bonjour ${escapeHtml(prenom)},</h2>
       <p>Vous avez atteint votre limite de <strong>${limite} annonces actives</strong>.</p>
@@ -195,7 +216,7 @@ ${lien}
       <p>Vous pouvez aussi retirer une annonce qui n'est plus d'actualité pour libérer une place.</p>
       <hr class="divider">
       <p style="font-size:13px;color:#888">Ce lien est personnel, valable 48 heures et utilisable une seule fois. Paiement par Wave. S'il a expiré, demandez-en un nouveau sur ${paymentPageUrl()}/mon-abonnement.</p>
-    `, `Vous recevez cet email car vous avez accepté les communications de ${APP_NAME}. Pour ne plus en recevoir, répondez STOP à ce message.`);
+    `, piedDesinscription(desinscription));
     const text = `Bonjour ${prenom},
 
 Vous avez atteint votre limite de ${limite} annonces actives.
@@ -205,10 +226,10 @@ ${lien}
 Vous pouvez aussi retirer une annonce qui n'est plus d'actualité pour libérer une place.
 
 Lien expiré ? ${paymentPageUrl()}/mon-abonnement
-Pour ne plus recevoir ces emails, répondez STOP à ce message.
+Me désinscrire : ${desinscription}
 
 — L'équipe ${APP_NAME}`;
-    await this.send(email, `Vous avez atteint vos ${limite} annonces actives`, html, text);
+    await this.send(email, `Vous avez atteint vos ${limite} annonces actives`, html, text, desinscription);
   }
 }
 

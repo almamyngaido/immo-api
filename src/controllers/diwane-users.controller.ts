@@ -22,6 +22,7 @@ import {
   RestBindings,
   SchemaObject,
 } from '@loopback/rest';
+import {lienDesinscription} from '../services/desinscription.service';
 import {diwaneEmail} from '../services/diwane-email.service';
 import {SecurityBindings, securityId, UserProfile} from '@loopback/security';
 import {Bien, getLimitesParPlan, User} from '../models';
@@ -240,7 +241,7 @@ export class DiwaneUsersController {
     if (newUser.role === 'courtier' && data.consentement_communications === true) {
       new CheckoutLinkService(this.checkoutTokenRepo)
         .creerLien(newUser.id!, 'abonnement')
-        .then(({url}) => diwaneEmail.envoyerLienPaiement(newUser.email, newUser.prenom, url, 'bienvenue'))
+        .then(({url}) => diwaneEmail.envoyerLienPaiement(newUser.email, newUser.prenom, url, 'bienvenue', 'abonnement', lienDesinscription(newUser.id!)))
         .catch(e => console.error('[Auth] Erreur envoi email de bienvenue:', e));
     }
 
