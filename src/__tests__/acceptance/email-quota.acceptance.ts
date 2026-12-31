@@ -152,6 +152,26 @@ describe('Email « limite d\'annonces atteinte »', function () {
     expect(envois).to.have.length(1);
   });
 
+  it('un ancien compte peut donner son accord depuis le profil, puis reçoit l\'email', async () => {
+    const {id, jeton} = await courtier({consentement_communications: undefined});
+    const choisir = (corps: object) =>
+      client.patch('/api/users/me/consentement-emails').set('Authorization', `Bearer ${jeton}`).send(corps);
+
+    await client.patch('/api/users/me/consentement-emails').send({accepte: true}).expect(401);
+    await choisir({accepte: 'oui'}).expect(422);
+    await choisir({}).expect(422);
+    await choisir({accepte: true}).expect(204);
+    const accord = (await userRepo.findById(id)).consentement_communications!;
+    expect(accord.accepte).to.be.true();
+    expect(accord.date).to.be.ok();
+    await publier(jeton).expect(403);
+    await attendre();
+    expect(envois).to.have.length(1);
+
+    await choisir({accepte: false}).expect(204);
+    expect((await userRepo.findById(id)).consentement_communications!.accepte).to.be.false();
+  });
+
   it('un lien falsifié ou d\'un autre type ne désinscrit personne', async () => {
     const {id, jeton} = await courtier();
     await publier(jeton).expect(403);

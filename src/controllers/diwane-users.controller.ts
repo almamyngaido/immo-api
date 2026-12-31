@@ -13,6 +13,7 @@ import {inject} from '@loopback/core';
 import {repository} from '@loopback/repository';
 import * as crypto from 'crypto';
 import {
+  patch,
   get,
   HttpErrors,
   param,
@@ -433,6 +434,36 @@ export class DiwaneUsersController {
       ...safeUser(user),
       annonces_actives: annoncesActives,
     };
+  }
+
+  // ─── PATCH /api/users/me/consentement-emails ─────────────────────────────────
+
+  @authenticate('jwt')
+  @patch('/api/users/me/consentement-emails', {
+    summary: '[Diwane] Accepter ou refuser les emails d\'information',
+    responses: {'204': {description: 'Choix enregistré'}},
+  })
+  async modifierConsentementEmails(
+    @inject(SecurityBindings.USER) currentUser: UserProfile,
+    @requestBody({
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['accepte'],
+            additionalProperties: false,
+            properties: {accepte: {type: 'boolean'}},
+          },
+        },
+      },
+    })
+    body: {accepte: boolean},
+  ): Promise<void> {
+    await this.userRepository.updateById(currentUser[securityId], {
+      consentement_communications: {accepte: body.accepte, date: new Date()},
+      updatedAt: new Date(),
+    });
   }
 
   // ─── POST /api/users/refresh ─────────────────────────────────────────────────
