@@ -1,6 +1,8 @@
 /**
  * Script : créer un compte admin Diwane
- * Usage  : node scripts/create-admin.js
+ * Usage  : définir ADMIN_EMAIL et ADMIN_PASSWORD (12 caractères minimum) dans
+ *          l'environnement, puis : node scripts/create-admin.js
+ * Ne jamais écrire le mot de passe dans ce fichier : il est suivi par git.
  */
 require('dotenv').config();
 const {MongoClient} = require('mongodb');
@@ -12,13 +14,16 @@ const DB_NAME   = process.env.MONGODB_DATABASE || 'immo-db';
 const ADMIN = {
   prenom:       'Admin',
   nom:          'Diwane',
-  email:        'admin@diwane.sn',
+  email:        (process.env.ADMIN_EMAIL || '').toLowerCase().trim(),
   telephone:    '+221770000000',
-  mot_de_passe: 'Admin@Diwane2025', // ← change après le premier login
+  mot_de_passe: process.env.ADMIN_PASSWORD || '',
   role:         'admin',
 };
 
 async function main() {
+  if (!ADMIN.email || ADMIN.mot_de_passe.length < 12) {
+    throw new Error('ADMIN_EMAIL et ADMIN_PASSWORD (12 caractères minimum) sont obligatoires.');
+  }
   const client = new MongoClient(MONGO_URL);
   await client.connect();
   const db = client.db(DB_NAME);
@@ -55,10 +60,7 @@ async function main() {
 
   console.log('✅ Admin créé !');
   console.log(`   Email    : ${ADMIN.email}`);
-  console.log(`   Password : ${ADMIN.mot_de_passe}`);
   console.log(`   ID       : ${result.insertedId}`);
-  console.log('');
-  console.log('⚠️  Change le mot de passe après le premier login !');
 
   await client.close();
 }

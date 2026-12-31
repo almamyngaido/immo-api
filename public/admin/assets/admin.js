@@ -43,9 +43,19 @@ function toast(msg, type = 'success') {
 function lightbox(src) {
   const lb = document.createElement('div');
   lb.className = 'lightbox';
-  lb.innerHTML = `<img src="${src}" alt="Document CNI">`;
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = 'Document CNI';
+  lb.appendChild(img);
   lb.onclick = () => lb.remove();
   document.body.appendChild(lb);
+}
+
+// ── Protection de l'affichage ─────────────────────────────────────────────────
+// Toute valeur venant de l'API et placée dans du HTML passe par esc() : un nom
+// ou un commentaire contenant du code doit s'afficher, jamais s'exécuter.
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"'`]/g, c => `&#${c.charCodeAt(0)};`);
 }
 
 // ── Formatters ────────────────────────────────────────────────────────────────
@@ -59,11 +69,11 @@ function fmtDateTime(d) {
 }
 function pillStatut(s) {
   const labels = { en_attente: 'En attente', en_cours: 'En cours', verifie: 'Vérifié', rejete: 'Rejeté', non_soumis: 'Non soumis' };
-  return `<span class="pill ${s}">${labels[s] || s}</span>`;
+  return `<span class="pill ${esc(s)}">${esc(labels[s] || s)}</span>`;
 }
 function pillPlan(p) {
   const labels = { gratuit: 'Gratuit', premium: 'Premium', pro: 'Pro' };
-  return `<span class="pill ${p}">${labels[p] || p}</span>`;
+  return `<span class="pill ${esc(p)}">${esc(labels[p] || p)}</span>`;
 }
 function stars(n) {
   return '★'.repeat(Math.round(n || 0)) + '☆'.repeat(5 - Math.round(n || 0));
@@ -176,7 +186,7 @@ window.ouvrirModal = async function(courtierId) {
     document.getElementById('modal-statut-actuel').innerHTML = pillStatut(c.statut_verification);
 
     const makeImg = (url, label) => url
-      ? `<img src="${url}" class="doc-img" alt="${label}" onclick="lightbox('${url}')" onerror="this.outerHTML='<div class=doc-error>Impossible de charger l\\'image</div>'">`
+      ? `<img src="${esc(url)}" class="doc-img" alt="${esc(label)}" onclick="lightbox(this.src)" onerror="this.outerHTML='<div class=doc-error>Impossible de charger l\\'image</div>'">`
       : `<div class="doc-error">Document non soumis</div>`;
 
     document.getElementById('modal-cni-recto').innerHTML = makeImg(data.cni_recto_url, 'CNI Recto');
@@ -184,7 +194,7 @@ window.ouvrirModal = async function(courtierId) {
     document.getElementById('modal-registre').innerHTML = data.registre_commerce_url
       ? `<div><p class="doc-label">Registre de Commerce</p>${makeImg(data.registre_commerce_url, 'Registre')}</div>` : '';
   } catch (e) {
-    document.getElementById('modal-cni-recto').innerHTML = `<div class="doc-error">${e.message}</div>`;
+    document.getElementById('modal-cni-recto').innerHTML = `<div class="doc-error">${esc(e.message)}</div>`;
   }
 };
 
@@ -257,10 +267,10 @@ if (document.getElementById('nb-courtiers') !== null && document.getElementById(
         <thead><tr><th>Courtier</th><th>Email</th><th>Soumis le</th><th>Action</th></tr></thead>
         <tbody>${pending.map(c => `
           <tr>
-            <td><strong>${c.prenom} ${c.nom}</strong></td>
-            <td>${c.email}</td>
+            <td><strong>${esc(c.prenom)} ${esc(c.nom)}</strong></td>
+            <td>${esc(c.email)}</td>
             <td>${fmtDate(c.date_soumission)}</td>
-            <td><button class="btn-sm btn-review" onclick="ouvrirModal('${c.id}')">Examiner</button></td>
+            <td><button class="btn-sm btn-review" data-id="${esc(c.id)}" onclick="ouvrirModal(this.dataset.id)">Examiner</button></td>
           </tr>`).join('')}</tbody>
       </table>`;
     } catch (e) {
@@ -298,20 +308,20 @@ if (document.getElementById('courtiers-list') && document.getElementById('filter
         <thead><tr><th>Courtier</th><th>Email</th><th>Téléphone</th><th>Statut</th><th>Soumis le</th><th>Action</th></tr></thead>
         <tbody>${courtiers.map(c => `
           <tr>
-            <td><strong>${c.prenom} ${c.nom}</strong></td>
-            <td>${c.email}</td>
-            <td>${c.telephone || '—'}</td>
+            <td><strong>${esc(c.prenom)} ${esc(c.nom)}</strong></td>
+            <td>${esc(c.email)}</td>
+            <td>${esc(c.telephone || '—')}</td>
             <td>${pillStatut(c.statut_verification || 'non_soumis')}</td>
             <td>${fmtDate(c.date_soumission)}</td>
             <td>
               ${c.statut_verification && c.statut_verification !== 'non_soumis'
-                ? `<button class="btn-sm btn-review" onclick="ouvrirModal('${c.id}')">Examiner</button>`
+                ? `<button class="btn-sm btn-review" data-id="${esc(c.id)}" onclick="ouvrirModal(this.dataset.id)">Examiner</button>`
                 : '<span style="color:var(--muted);font-size:12px">Pas de docs</span>'}
             </td>
           </tr>`).join('')}</tbody>
       </table>`;
     } catch (e) {
-      list.innerHTML = `<p class="loading">Erreur : ${e.message}</p>`;
+      list.innerHTML = `<p class="loading">Erreur : ${esc(e.message)}</p>`;
     }
   };
 
@@ -338,22 +348,22 @@ if (document.getElementById('avis-list')) {
         <div class="avis-card">
           <div class="avis-header">
             <div class="avis-meta">
-              <div class="avis-auteur">${a.auteur_prenom || 'Anonyme'}</div>
-              <div class="avis-courtier">Pour ${a.courtier_prenom || ''} ${a.courtier_nom || ''}</div>
+              <div class="avis-auteur">${esc(a.auteur_prenom || 'Anonyme')}</div>
+              <div class="avis-courtier">Pour ${esc(a.courtier_prenom)} ${esc(a.courtier_nom)}</div>
             </div>
             <div class="avis-date">${fmtDate(a.createdAt)}</div>
           </div>
           <div class="stars">${stars(a.note_globale)}</div>
-          <div class="avis-commentaire">${a.commentaire || '<em style="color:var(--muted)">Sans commentaire</em>'}</div>
+          <div class="avis-commentaire">${a.commentaire ? esc(a.commentaire) : '<em style="color:var(--muted)">Sans commentaire</em>'}</div>
           <div class="avis-actions">
-            ${a.statut !== 'publie' ? `<button class="btn-sm btn-approve" onclick="modererAvis('${a.id}','publie')">Publier</button>` : ''}
-            ${a.statut !== 'supprime' ? `<button class="btn-sm btn-reject" onclick="modererAvis('${a.id}','supprime')">Supprimer</button>` : ''}
+            ${a.statut !== 'publie' ? `<button class="btn-sm btn-approve" data-id="${esc(a.id)}" onclick="modererAvis(this.dataset.id,'publie')">Publier</button>` : ''}
+            ${a.statut !== 'supprime' ? `<button class="btn-sm btn-reject" data-id="${esc(a.id)}" onclick="modererAvis(this.dataset.id,'supprime')">Supprimer</button>` : ''}
             ${pillStatut(a.statut)}
           </div>
         </div>
       `).join('');
     } catch (e) {
-      list.innerHTML = `<p class="loading">Erreur : ${e.message}</p>`;
+      list.innerHTML = `<p class="loading">Erreur : ${esc(e.message)}</p>`;
     }
   }
 
