@@ -369,11 +369,16 @@ export class CheckoutController {
         return {received: true};
       }
 
-      // Transition atomique en_attente → succes : un webhook rejoué (ou deux
-      // webhooks simultanés) ne peut activer les droits qu'une seule fois.
+      // Transition atomique vers succes : un webhook rejoué (ou deux webhooks
+      // simultanés) ne peut activer les droits qu'une seule fois. Un paiement
+      // refusé (ex. solde insuffisant) peut être retenté dans la même session
+      // Wave : on accepte donc aussi un succès après « paiement_refuse ».
       const {count} = await this.transactionRepo.updateAll(
         {statut: 'succes', date_paiement: new Date(), webhook_payload: evt, updatedAt: new Date()},
-        enAttente,
+        {
+          id: tx.id,
+          or: [{statut: {inq: STATUTS_EN_ATTENTE}}, {statut: 'echec', motif_echec: 'paiement_refuse'}],
+        } as object,
       );
       if (count !== 1) return {received: true}; // déjà traité
 

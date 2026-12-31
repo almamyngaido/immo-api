@@ -225,6 +225,11 @@ export class DiwaneBiensController {
     if (!valeurs.includes(body.disponibilite)) {
       throw new HttpErrors.UnprocessableEntity('Valeur de disponibilité invalide.');
     }
+    // Sinon « disponible » publierait le brouillon (voir plus bas), sans
+    // contrôle du quota.
+    if (bien.statut === 'brouillon') {
+      throw new HttpErrors.UnprocessableEntity('Cette annonce est un brouillon : elle n\'est pas encore publiée.');
+    }
 
     const updates: any = {
       disponibilite: body.disponibilite,
@@ -634,6 +639,7 @@ export class DiwaneBiensController {
               caracteristiques: {type: 'object'},
               caution_mois:     {type: 'number'},
               avance_mois:      {type: 'number'},
+              statut:           {type: 'string', enum: ['brouillon', 'publie'], default: 'publie'},
             },
           },
         },
@@ -654,8 +660,12 @@ export class DiwaneBiensController {
       caracteristiques?: object;
       caution_mois?: number;
       avance_mois?: number;
+      statut?: string;
     },
   ): Promise<object> {
+    // Un brouillon n'est visible que de son auteur : ni quota d'annonces
+    // actives, ni dates de publication, ni alertes acheteurs.
+    const estBrouillon = body.statut === 'brouillon';
 
     const courtier = await this.userRepository.findById(currentUser[securityId]);
 
@@ -679,7 +689,7 @@ export class DiwaneBiensController {
     const maxAnnonces = limitesActuelles.max_annonces;
     console.log(`[creerBien] courtier=${currentUser[securityId]} plan="${plan}" max_annonces=${maxAnnonces}`);
 
-    if (maxAnnonces !== null) {
+    if (maxAnnonces !== null && !estBrouillon) {
       // Pour un membre d'agence : compter toutes les annonces de l'agence (propriétaire + membres)
       const membres = agenceId
         ? await this.userRepository.find({
@@ -749,9 +759,11 @@ export class DiwaneBiensController {
       finances:         finances,
       medias:           medias,
       caracteristiques: Object.keys(caracteristiques).length ? caracteristiques : undefined,
-      statut:           'publie',
-      date_publication: new Date(),
-      date_expiration:  new Date(Date.now() + (plan === 'pro' ? 90 : plan === 'premium' ? 60 : 30) * 86400000),
+      statut:           estBrouillon ? 'brouillon' : 'publie',
+      ...(estBrouillon ? {} : {
+        date_publication: new Date(),
+        date_expiration:  new Date(Date.now() + (plan === 'pro' ? 90 : plan === 'premium' ? 60 : 30) * 86400000),
+      }),
       en_vedette:       false,
       stats: {nb_vues: 0, nb_contacts: 0, nb_favoris: 0, nb_partages_whatsapp: 0, nb_visites_360: 0} as any,
       createdAt:        new Date(),
@@ -761,15 +773,17 @@ export class DiwaneBiensController {
     bienData.reference = await this.bienRepository.generateReference(body.ville, body.type_bien);
 
     const createdBien = await this.bienRepository.create(bienData);
-    console.log(`[creerBien] Bien créé id=${createdBien.id} statut=publie — déclenchement des alertes…`);
+    console.log(`[creerBien] Bien créé id=${createdBien.id} statut=${createdBien.statut}`);
 
     this.userRepository.updateById(currentUser[securityId], {
       stats: {
         ...courtier.stats,
-        nb_annonces_actives: (courtier.stats?.nb_annonces_actives ?? 0) + 1,
+        nb_annonces_actives: (courtier.stats?.nb_annonces_actives ?? 0) + (estBrouillon ? 0 : 1),
         nb_annonces_total:   (courtier.stats?.nb_annonces_total ?? 0) + 1,
       } as any,
     }).catch(() => {});
+
+    if (estBrouillon) return diwaneBien(createdBien, courtier);
 
     // Déclencher les alertes acheteur (best-effort, même flux que changerStatut)
     this.alerteRepository.find({where: {active: true} as any}).then(alertes => {

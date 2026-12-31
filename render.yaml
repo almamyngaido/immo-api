@@ -57,6 +57,9 @@ services:
         sync: false
       - key: WAVE_API_KEY
         sync: false
+      # Obligatoire si la signature des requêtes est activée sur la clé API Wave
+      - key: WAVE_SIGNING_SECRET
+        sync: false
       - key: WAVE_WEBHOOK_SECRET
         sync: false
       - key: WAVE_API_URL

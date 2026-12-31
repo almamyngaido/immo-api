@@ -234,6 +234,19 @@ describe('Paiement web — étape 2', function () {
       expect((await txRepo.findById(tx!.id)).statut).to.equal('succes');
     });
 
+    it('active le plan si le client réussit après un premier paiement refusé', async () => {
+      const u = await givenCourtier();
+      const {body: s} = await payer(await lien(u.id!), {plan: 'pro'}).expect(200);
+      const tx = await txRepo.findOne({where: {public_ref: s.ref} as object});
+      await webhook(evenement(tx!.wave_checkout_id!, '30', 'checkout.session.payment_failed', 'failed')).expect(200);
+      expect((await txRepo.findById(tx!.id)).statut).to.equal('echec');
+
+      await webhook(evenement(tx!.wave_checkout_id!, '30')).expect(200);
+      expect((await txRepo.findById(tx!.id)).statut).to.equal('succes');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect(((await userRepo.findById(u.id!)) as any).abonnement.plan).to.equal('pro');
+    });
+
     it('active un boost sur l\'annonce du courtier', async () => {
       const u = await givenCourtier();
       const bien = await bienRepo.create({
