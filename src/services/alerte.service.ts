@@ -52,7 +52,11 @@ export class AlerteService {
       }
     }
 
+    // Une seule notification par téléphone, même si plusieurs alertes correspondent.
+    const notifies = new Set<string>();
     for (const alerte of correspondances) {
+      if (notifies.has(alerte.onesignal_subscription_id)) continue;
+      notifies.add(alerte.onesignal_subscription_id);
       try {
         const envoyee = await this._envoyerNotification(alerte, bien);
         if (envoyee) {

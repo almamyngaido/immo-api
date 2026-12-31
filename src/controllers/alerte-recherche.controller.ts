@@ -20,6 +20,15 @@ import {
 import {SecurityBindings, securityId, UserProfile} from '@loopback/security';
 import {AlerteRechercheRepository} from '../repositories';
 
+/** Forme canonique des critères, indépendante de l'ordre des champs et listes. */
+function cleCriteres(criteres: object = {}): string {
+  return JSON.stringify(
+    Object.entries(criteres)
+      .map(([k, v]) => [k, Array.isArray(v) ? [...v].sort() : v])
+      .sort(([a], [b]) => String(a).localeCompare(String(b))),
+  );
+}
+
 export class AlerteRechercheController {
   constructor(
     @repository(AlerteRechercheRepository)
@@ -74,17 +83,18 @@ export class AlerteRechercheController {
     console.log(`[POST /api/alertes] userId=${userId} subscription_id=${body.onesignal_subscription_id} label=${body.label ?? '—'}`);
     console.log(`[POST /api/alertes] criteres=${JSON.stringify(body.criteres ?? {})}`);
 
-    // Éviter les doublons (même subscription_id + même acheteur)
-    const existing = await this.alerteRepository.findOne({
+    // Plusieurs alertes par téléphone sont possibles ; recréer une alerte aux
+    // critères identiques réactive l'existante au lieu de la dupliquer.
+    const cle = cleCriteres(body.criteres);
+    const existing = (await this.alerteRepository.find({
       where: {
         acheteur_id: userId,
         onesignal_subscription_id: body.onesignal_subscription_id,
       } as any,
-    });
+    })).find(a => cleCriteres(a.criteres) === cle);
     if (existing) {
       console.log(`[POST /api/alertes] alerte existante trouvée id=${existing.id} — mise à jour`);
       await this.alerteRepository.updateById(existing.id, {
-        criteres:  body.criteres ?? existing.criteres,
         label:     body.label    ?? existing.label,
         active:    true,
         updatedAt: new Date(),
