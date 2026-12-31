@@ -9,13 +9,17 @@
  */
 import * as brevo from '@getbrevo/brevo';
 import {escapeHtml} from '../utils/html.utils';
+import {paymentPageUrl} from './checkout-link.service';
 
 const APP_URL  = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 const APP_NAME = 'Diwane';
 const NAVY     = '#1B2A4A';
 const ORANGE   = '#E8621A';
 
-function baseTemplate(body: string): string {
+function baseTemplate(
+  body: string,
+  pied = 'Cet email a été envoyé automatiquement — merci de ne pas y répondre.',
+): string {
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -36,7 +40,7 @@ function baseTemplate(body: string): string {
 <div class="wrap">
   <div class="header"><h1>${APP_NAME}</h1></div>
   <div class="content">${body}</div>
-  <div class="footer">Cet email a été envoyé automatiquement — merci de ne pas y répondre.<br>${APP_NAME} — Plateforme immobilière Sénégal</div>
+  <div class="footer">${pied}<br>${APP_NAME} — Plateforme immobilière Sénégal</div>
 </div>
 </body></html>`;
 }
@@ -179,6 +183,32 @@ ${lien}
 — L'équipe ${APP_NAME}`;
     const sujet = contexte === 'bienvenue' ? `Bienvenue sur ${APP_NAME}` : `Votre lien ${APP_NAME}`;
     await this.send(email, sujet, html, text);
+  }
+
+  // ─── Limite d'annonces atteinte (courtiers ayant donné leur accord) ─────────
+  async envoyerLimiteAnnonces(email: string, prenom: string, lien: string, limite: number): Promise<void> {
+    const html = baseTemplate(`
+      <h2>Bonjour ${escapeHtml(prenom)},</h2>
+      <p>Vous avez atteint votre limite de <strong>${limite} annonces actives</strong>.</p>
+      <p>Pour en publier davantage, choisissez une formule sur notre site sécurisé :</p>
+      <div style="text-align:center"><a href="${lien}" class="btn">Voir les formules</a></div>
+      <p>Vous pouvez aussi retirer une annonce qui n'est plus d'actualité pour libérer une place.</p>
+      <hr class="divider">
+      <p style="font-size:13px;color:#888">Ce lien est personnel, valable 48 heures et utilisable une seule fois. Paiement par Wave. S'il a expiré, demandez-en un nouveau sur ${paymentPageUrl()}/mon-abonnement.</p>
+    `, `Vous recevez cet email car vous avez accepté les communications de ${APP_NAME}. Pour ne plus en recevoir, répondez STOP à ce message.`);
+    const text = `Bonjour ${prenom},
+
+Vous avez atteint votre limite de ${limite} annonces actives.
+Pour en publier davantage, choisissez une formule (lien valable 48 h, usage unique) :
+${lien}
+
+Vous pouvez aussi retirer une annonce qui n'est plus d'actualité pour libérer une place.
+
+Lien expiré ? ${paymentPageUrl()}/mon-abonnement
+Pour ne plus recevoir ces emails, répondez STOP à ce message.
+
+— L'équipe ${APP_NAME}`;
+    await this.send(email, `Vous avez atteint vos ${limite} annonces actives`, html, text);
   }
 }
 

@@ -21,8 +21,15 @@ import {
 import {SecurityBindings, securityId, UserProfile} from '@loopback/security';
 import {Bien} from '../models';
 import {getLimitesParPlan} from '../models/user.model';
-import {AlerteRechercheRepository, BienRepository, DemandeContactRepository, UserRepository} from '../repositories';
+import {
+  AlerteRechercheRepository,
+  BienRepository,
+  CheckoutTokenRepository,
+  DemandeContactRepository,
+  UserRepository,
+} from '../repositories';
 import {AlerteService} from '../services/alerte.service';
+import {envoyerEmailQuota} from '../services/email-quota.service';
 import {buildOrder, diwaneBien, escapeRegex} from '../utils/diwane-bien.utils';
 import {FONCTIONNALITE_INDISPONIBLE} from '../utils/messages';
 
@@ -38,6 +45,8 @@ export class DiwaneBiensController {
     public alerteRepository: AlerteRechercheRepository,
     @inject('services.AlerteService')
     public alerteService: AlerteService,
+    @repository(CheckoutTokenRepository)
+    public checkoutTokenRepo: CheckoutTokenRepository,
   ) {}
 
   // ─── GET /api/biens — Recherche avec filtres ─────────────────────────────────
@@ -704,6 +713,10 @@ export class DiwaneBiensController {
         statut: {inq: ['publie', 'en_attente']} as any,
       });
       if (nbActives.count >= maxAnnonces) {
+        // Email envoyé au titulaire du plan (best-effort, ne retarde pas la réponse).
+        envoyerEmailQuota(planSource, maxAnnonces, this.userRepository, this.checkoutTokenRepo)
+          .catch(e => console.error('[creerBien] Envoi email limite échoué:', e));
+
         // Message neutre, sans mention de plan ni d'abonnement : il est affiché
         // tel quel dans l'app mobile, qui ne doit contenir aucun appel à l'achat
         // (règles Google Play Billing).

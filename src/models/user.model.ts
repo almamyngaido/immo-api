@@ -322,6 +322,10 @@ export class User extends Entity {
   @property({type: 'object'})
   consentement_communications?: {accepte: boolean; date: Date};
 
+  // Dernier email « limite d'annonces atteinte » (au plus un tous les 7 jours).
+  @property({type: 'date'})
+  dernier_email_quota?: Date;
+
   // ─── Sécurité & vérification ────────────────────────────────────────────────
   @property({type: 'boolean', default: false})
   email_verifie?: boolean;
