@@ -176,7 +176,6 @@ export class CheckoutController {
     const tx: Partial<Transaction> = {
       user_id: user.id!,
       methode: 'wave',
-      numero_paiement: user.telephone,
       statut: 'en_attente',
       public_ref: crypto.randomBytes(16).toString('hex'),
       checkout_jti: claims.jti,
@@ -232,7 +231,6 @@ export class CheckoutController {
         reference: transaction.reference_externe!,
         success_url: `${page}/${chemin}/succes?ref=${transaction.public_ref}`,
         error_url: `${page}/${chemin}/echec?ref=${transaction.public_ref}`,
-        telephone_client: user.telephone,
       });
       await this.transactionRepo.updateById(transaction.id!, {
         wave_checkout_id: wave_session_id,

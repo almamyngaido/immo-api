@@ -172,6 +172,25 @@ describe('Paiement web — étape 2', function () {
     expect(s.body.statut).to.equal('en_attente');
   });
 
+  it('n\'impose pas le numéro Wave du payeur', async () => {
+    const u = await givenCourtier();
+    const {body: s} = await payer(await lien(u.id!)).expect(200);
+    expect(JSON.stringify(wave.sessions)).to.not.containEql('771234567');
+    const tx = await txRepo.findOne({where: {public_ref: s.ref} as object});
+    expect(tx!.numero_paiement).to.not.be.ok();
+
+    // Corps réellement envoyé à Wave.
+    const reel = new WaveService();
+    let envoye: object = {};
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (reel as any)._post = async (_: string, corps: object) => {
+      envoye = corps;
+      return {id: 'cos-1', wave_launch_url: 'https://pay.wave.com/c/cos-1'};
+    };
+    await reel.creerCheckoutSession({montant_fcfa: 20, reference: 'R', success_url: 'https://a.sn', error_url: 'https://b.sn'});
+    expect(Object.keys(envoye).sort()).to.eql(['amount', 'client_reference', 'currency', 'error_url', 'success_url']);
+  });
+
   it('refuse un champ inattendu (ex. montant fourni par le client)', async () => {
     const u = await givenCourtier();
     await payer(await lien(u.id!), {plan: 'premium', montant_fcfa: 1}).expect(422);

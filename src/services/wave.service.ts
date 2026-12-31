@@ -109,12 +109,13 @@ export class WaveService {
   // ── Créer une session Checkout Wave ─────────────────────────────────────────
   // Les URLs de retour (succès / échec) pointent vers les pages de paiement
   // web : elles n'activent rien, l'activation se fait uniquement par webhook.
+  // Le numéro du payeur n'est volontairement pas imposé : l'agence ou un proche
+  // peut régler. Les droits vont toujours au compte qui a demandé le lien.
   async creerCheckoutSession(params: {
     montant_fcfa: number;
     reference: string;
     success_url: string;
     error_url: string;
-    telephone_client?: string;
   }): Promise<{checkout_url: string; wave_session_id: string}> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const body: any = {
@@ -124,11 +125,6 @@ export class WaveService {
       success_url: params.success_url,
       client_reference: params.reference,
     };
-
-    // Restreint le paiement au numéro Wave du titulaire du compte.
-    if (params.telephone_client) {
-      body.restrict_payer_mobile = params.telephone_client;
-    }
 
     const response = await this._post('checkout/sessions', body);
     return {

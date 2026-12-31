@@ -12,6 +12,10 @@ export async function main(options: ApplicationConfig = {}) {
   // TTL des liens expirés). autoupdate ne fait que créer les index manquants
   // déclarés dans les modèles, sans toucher aux données.
   try {
+    // Un modèle n'est rattaché à la datasource qu'à la création de son
+    // repository : sans ces deux lignes, autoupdate échoue au démarrage.
+    await app.get('repositories.TransactionRepository');
+    await app.get('repositories.CheckoutTokenRepository');
     const ds = await app.get<{autoupdate: (models: string[]) => Promise<void>}>('datasources.immoApi');
     await ds.autoupdate(['Transaction', 'CheckoutToken']);
   } catch (e) {
